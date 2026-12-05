@@ -19,7 +19,7 @@ from skyweaver.application.runtime.materialization.scene_materializer import (
     SceneMaterializer,
     SceneSnapshot,
 )
-from skyweaver.flow import NODES, build_flow, start_session
+from skyweaver.flow import NODES, build_flow, push_and_wait, start_session
 
 RULES = {
     "/intent/add-vertiport": intent_rules.add_vertiport,
@@ -39,7 +39,7 @@ def apply_intent(session, endpoint: str, payload: dict) -> bool:
     if value is None:
         return False
     session.feed(value)
-    session.push()
+    push_and_wait(session)
     return True
 
 

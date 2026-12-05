@@ -8,7 +8,7 @@ from skyweaver.application.runtime.materialization.scene_materializer import (
     SceneMaterializer,
     SceneSnapshot,
 )
-from skyweaver.flow import start_session
+from skyweaver.flow import push_and_wait, start_session
 
 
 class ApplicationRuntime:
@@ -31,7 +31,7 @@ class ApplicationRuntime:
             ↓
         update(snapshot) → value to feed (or None: rejected, nothing runs)
             ↓
-        Session.feed(value), Session.push()
+        Session.feed(value), push_and_wait(Session)
             ↓
         SceneSnapshot (the `materialize_scene` node)
             ↓
@@ -90,7 +90,7 @@ class ApplicationRuntime:
                 return False
 
             self._session.feed(value)
-            self._session.push()
+            push_and_wait(self._session)
 
             scene = self._session.snapshot()[SceneSnapshot]
             if scene is not self._scene:
