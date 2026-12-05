@@ -24,7 +24,7 @@ jobs:
           cache: pip
 
       # Reed (aam-cloudsky/Reed) is a public dependency pinned to the tag
-      # v2.0.0 in pyproject.toml; pip installs it with no credentials.
+      # v3.0.0 in pyproject.toml; pip installs it with no credentials.
       - name: Install package
         run: |
           python -m pip install --upgrade pip

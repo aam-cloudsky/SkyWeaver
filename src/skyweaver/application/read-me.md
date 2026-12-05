@@ -15,7 +15,7 @@ The computation itself is the Reed flow declared in `skyweaver/flow.py`. This la
 
 # Runtime Model
 
-SkyWeaver's computation is a set of functions of typed, immutable values (`skyweaver/model/`). Each function declares its inputs by its parameter types and its output by its return type, and Reed (`reed-sync` 2.0.0) runs a function when its inputs change.
+SkyWeaver's computation is a set of functions of typed, immutable values (`skyweaver/model/`). Each function declares its inputs by its parameter types and its output by its return type, and Reed (`reed-sync` 3.0.0) runs a function when its inputs change.
 
 Execution stays explicit and deterministic:
 
@@ -53,7 +53,7 @@ Frontend / API / CLI
         ↓
  intent_rules: snapshot → value to feed
         ↓
- Reed session: feed, push
+ Reed session: feed, push_and_wait
         ↓
  SceneSnapshot
         ↓
@@ -68,15 +68,19 @@ Frontend / API / CLI
 
 `ApplicationRuntime` owns the Reed session (`skyweaver.flow.start_session`).
 
-At construction it feeds the configuration path, an empty `VertiportEdits` and an empty `RestrictionToggles`, and pushes once.
+At construction it feeds the configuration path, an empty `VertiportEdits` and an empty `RestrictionToggles`, and pushes once (`push_and_wait`).
 
 `transact(update)` applies one change under a lock:
 
 1. `update` receives the current snapshot and returns the value to feed, or `None` to reject the intent (nothing is fed and nothing recomputes);
-2. the runtime feeds the value and pushes;
+2. the runtime feeds the value and pushes with `skyweaver.flow.push_and_wait`, which returns when Reed has finished the work of that push and raises the error of a node, if any;
 3. it reads the new `SceneSnapshot` and notifies the subscribers once.
 
 The lock serializes every use of the session, so two intents arriving on two FastAPI worker threads never interleave a snapshot read and a feed.
+
+Threads. Reed 3 runs the propagations of a session on a thread of its own (`reed-...`); `push()` only hands the submission over. `transact` waits for the work while it holds the lock and then calls the subscribers on the intent's thread, as with Reed 2.
+
+Life cycle. The runtime owns its session and must be closed: `runtime.close()`, `context.close()`, or `with`. The FastAPI app closes the context in its lifespan, when the server shuts down. A session never closed warns `unclosed Session` when it is collected; the tests turn that warning into an error.
 
 ---
 

@@ -3,7 +3,7 @@ services:
     name: skyweaver-api
     runtime: python
     plan: free
-    # Reed is a public dependency pinned to github.com/aam-cloudsky/Reed@v2.0.0
+    # Reed is a public dependency pinned to github.com/aam-cloudsky/Reed@v3.0.0
     # in pyproject.toml; the build installs it with no credentials.
     buildCommand: >-
       pip install --upgrade pip &&

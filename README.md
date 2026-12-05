@@ -19,7 +19,7 @@ The architecture is organized around four mechanisms:
 
 A case study built around the Rio de Janeiro metropolitan region validates this organization: heliports (DECEA registry), droneport candidates (ABRASCE shopping centers), a Single-Linkage HAC backbone over a hexagonal navigable-airspace grid, and operational restrictions are integrated into a single runtime. A controlled-recomputation experiment shows that mutating a single intent re-executes only one of seven operational units.
 
-The version published at SIGE 2026 implements these mechanisms in an in-tree core (Depot, Outpost, Parcel, the bus); it is the tag `paper-sige2026-camera-ready`. Since issue 6 the computation runs on [Reed](https://github.com/aam-cloudsky/Reed) 2.0.0, the dataflow engine extracted from that core: `src/skyweaver/flow.py` declares it as a Reed flow of thirteen functions (see "Computation as a Reed flow" below). On this version, adding or removing a droneport re-executes 3 of the 13 functions and toggling a restriction re-executes 4 (`experiments.py`).
+The version published at SIGE 2026 implements these mechanisms in an in-tree core (Depot, Outpost, Parcel, the bus); it is the tag `paper-sige2026-camera-ready`. Since issue 6 the computation runs on [Reed](https://github.com/aam-cloudsky/Reed), the dataflow engine extracted from that core (Reed 3.0.0 since issue 9): `src/skyweaver/flow.py` declares it as a Reed flow of thirteen functions (see "Computation as a Reed flow" below). On this version, adding or removing a droneport re-executes 3 of the 13 functions and toggling a restriction re-executes 4 (`experiments.py`).
 
 For a deeper explanation of the runtime, the GIS boundaries and the scene materialization pipeline, see `src/skyweaver/application/read-me.md` and `project_description.md`.
 
@@ -40,7 +40,7 @@ Current state:
 
 ## Tech Stack
 
-**Backend:** Python (≥3.12), Reed 2.0.0 (`reed-sync`), FastAPI (WebSocket interface), GeoPandas, Shapely, igraph, PyYAML
+**Backend:** Python (≥3.12), Reed 3.0.0 (`reed-sync`), FastAPI (WebSocket interface), GeoPandas, Shapely, igraph, PyYAML
 
 **Frontend:** Vue 3, TypeScript, Vite, Pinia, MapLibre GL, deck.gl, Turf.js
 
@@ -50,7 +50,7 @@ Current state:
 
 ### 1. Backend dependencies
 
-SkyWeaver depends on [Reed](https://github.com/aam-cloudsky/Reed), a public repository, pinned to `git+https://github.com/aam-cloudsky/Reed.git@v2.0.0`; no credentials are needed. With [uv](https://docs.astral.sh/uv/):
+SkyWeaver depends on [Reed](https://github.com/aam-cloudsky/Reed), a public repository, pinned to `git+https://github.com/aam-cloudsky/Reed.git@v3.0.0`; no credentials are needed. With [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv python install 3.12
@@ -106,7 +106,9 @@ RestrictedCells   ← RestrictionToggles    (fed by the toggle intent)
 AirspaceGraphPack → Routes → SceneSnapshot
 ```
 
-`ApplicationRuntime` owns the Reed session. Each intent is one transaction under a lock: read the snapshot, decide the value to feed (`application/handlers/intent_rules.py`), feed, push, read the scene, notify subscribers.
+`ApplicationRuntime` owns the Reed session. Each intent is one transaction under a lock: read the snapshot, decide the value to feed (`application/handlers/intent_rules.py`), feed, push and wait, read the scene, notify subscribers.
+
+In Reed 3 a session runs its propagations on a thread of its own, and `push()` returns as soon as Reed takes the submission. SkyWeaver reads the scene right after each push, so it pushes through `skyweaver.flow.push_and_wait`: it waits until the work of that push is done and raises the error of a node, if any. The behavior is the one of Reed 2 (the same scenes, the same functions re-executed). The session must be closed: `ApplicationRuntime` and `ApplicationContext` have `close()` and work with `with`, and the server closes the context when the application shuts down. The tests fail if a session is left open.
 
 ---
 
