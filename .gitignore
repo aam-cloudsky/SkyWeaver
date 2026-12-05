@@ -209,3 +209,14 @@ reed_weft.md
 flow_abstraction.md
 experiments/recomputation_results.json
 examples/.DS_Store
+
+# Operating system junk
+._*
+__MACOSX/
+Thumbs.db
+desktop.ini
+# Agent files live at the root of the workspace, not in the repository
+/AGENTS.md
+/CLAUDE.md
+CLAUDE.local.md
+.claude/

@@ -77,3 +77,18 @@ class ApplicationContext:
             raise RuntimeError("Dispatcher was not configured")
 
         self.dispatcher.dispatch(intent)
+
+    # ======================================================
+    # Life Cycle
+    # ======================================================
+
+    def close(self) -> None:
+        """Close the runtime and its Reed session. Idempotent."""
+
+        self.runtime.close()
+
+    def __enter__(self) -> "ApplicationContext":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()

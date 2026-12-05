@@ -42,7 +42,7 @@ server.py:89: RuntimeWarning: coroutine 'WebSocket.send_json' was never awaited
 
 Automated: `.venv/bin/python -m pytest tests/test_reference_scenes.py -k websocket`. The test asserts that zero messages arrive after an intent; `tests/reference/websocket_known_defect.json` records the same. Confirmed by hand on macOS on 2026-11-22.
 
-**Fix direction.** Keep the server's event loop at startup and schedule the send with `loop.call_soon_threadsafe` (or `asyncio.run_coroutine_threadsafe`). The fixing issue inverts the test (one scene after the intent, equal to `01_add_vertiport.json`). Present since before `cd02743`.
+**Fix direction.** Keep the server's event loop at startup and schedule the send with `loop.call_soon_threadsafe` (or `asyncio.run_coroutine_threadsafe`). The fixing issue inverts the test (one scene after the intent, equal to `01_add_vertiport.json`). Present since before `cd02743`. Unchanged on Reed 3 (issue 9): `transact` still calls the subscribers on the intent's worker thread.
 
 ### B2. The frontend shows "Offline" without `frontend/.env`
 

@@ -92,14 +92,15 @@ def run_sequence() -> dict[str, Any]:
 
     from fastapi.testclient import TestClient
 
-    client = TestClient(build_app())
     scenes: dict[str, Any] = {}
-    for step in SEQUENCE:
-        if step.endpoint is not None:
-            response = client.post(step.endpoint, json=step.payload)
-            assert response.status_code == 200, (step.name, response.text)
-            assert response.json() == {"status": "ok"}, step.name
-        scenes[step.name] = canonical(client.get("/scene").json())
+    # `with` runs the lifespan of the app, which closes the context at the end.
+    with TestClient(build_app()) as client:
+        for step in SEQUENCE:
+            if step.endpoint is not None:
+                response = client.post(step.endpoint, json=step.payload)
+                assert response.status_code == 200, (step.name, response.text)
+                assert response.json() == {"status": "ok"}, step.name
+            scenes[step.name] = canonical(client.get("/scene").json())
     return scenes
 
 
@@ -165,7 +166,10 @@ def _free_port() -> int:
 
 @contextmanager
 def served(app: Any | None = None) -> Iterator[str]:
-    """Serve the app with uvicorn on a free local port; yield its base URL."""
+    """Serve the app with uvicorn on a free local port; yield its base URL.
+
+    Uvicorn runs the lifespan of the app: the context is closed on exit.
+    """
 
     import uvicorn
 
