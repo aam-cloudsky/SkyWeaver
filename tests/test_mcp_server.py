@@ -17,6 +17,7 @@ mcp = pytest.importorskip("mcp", reason="the optional extra 'mcp' is not install
 
 import reference_harness as harness  # noqa: E402
 from mcp import Client  # noqa: E402
+
 from skyweaver.mcp_server import build_server, summarize_scene  # noqa: E402
 
 TOOLS = {
@@ -118,3 +119,16 @@ def test_start_and_stop_a_local_backend() -> None:
             assert again["stopped"] is False
 
     asyncio.run(lifecycle())
+
+
+def test_no_backend_gives_a_clear_error() -> None:
+    async def unreachable() -> list[Any]:
+        async with Client(build_server("http://127.0.0.1:9")) as client:
+            return [
+                await client.call_tool("health", {}),
+                await client.call_tool("wait_next_scene", {"timeout_seconds": 0.1}),
+            ]
+
+    for result in asyncio.run(unreachable()):
+        assert result.is_error
+        assert "start_local_server" in result.content[0].text

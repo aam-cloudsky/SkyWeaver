@@ -35,6 +35,7 @@ from typing import Any, Literal
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from websockets.asyncio.client import connect
 
 DEFAULT_URL = "http://127.0.0.1:8000"
@@ -79,19 +80,31 @@ class SkyWeaverClient:
     # ---------------------------------------------------------------- HTTP
 
     async def get(self, path: str, **params: Any) -> Any:
-        async with httpx.AsyncClient(base_url=self.base_url, timeout=120) as http:
-            response = await http.get(path, params=params or None)
+        try:
+            async with httpx.AsyncClient(base_url=self.base_url, timeout=120) as http:
+                response = await http.get(path, params=params or None)
+        except httpx.HTTPError as error:
+            raise self._unreachable(error) from error
         return self._json(response)
 
     async def post(self, path: str, payload: dict[str, Any]) -> Any:
-        async with httpx.AsyncClient(base_url=self.base_url, timeout=300) as http:
-            response = await http.post(path, json=payload)
+        try:
+            async with httpx.AsyncClient(base_url=self.base_url, timeout=300) as http:
+                response = await http.post(path, json=payload)
+        except httpx.HTTPError as error:
+            raise self._unreachable(error) from error
         return self._json(response)
+
+    def _unreachable(self, error: Exception) -> ToolError:
+        return ToolError(
+            f"no answer from the backend at {self.base_url} ({type(error).__name__}: {error}). "
+            "Start one with start_local_server, or set SKYWEAVER_URL."
+        )
 
     @staticmethod
     def _json(response: httpx.Response) -> Any:
         if response.status_code >= 400:
-            raise RuntimeError(
+            raise ToolError(
                 f"{response.request.method} {response.request.url.path} returned "
                 f"{response.status_code}: {response.text[:500]}"
             )
@@ -107,7 +120,7 @@ class SkyWeaverClient:
         if self._process is not None and self._process.poll() is None:
             return {"started": False, "reason": "already running", **self._local_info()}
         if not RUN_SERVER.is_file():
-            raise RuntimeError(f"{RUN_SERVER} not found: run the server from a checkout of SkyWeaver")
+            raise ToolError(f"{RUN_SERVER} not found: run the server from a checkout of SkyWeaver")
         log_file = tempfile.NamedTemporaryFile(prefix="skyweaver-", suffix=".log", delete=False)
         self._log_path = Path(log_file.name)
         env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port)}
@@ -123,7 +136,7 @@ class SkyWeaverClient:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self._process.poll() is not None:
-                raise RuntimeError(
+                raise ToolError(
                     f"the backend exited with code {self._process.returncode}:\n{self.log_tail(40)}"
                 )
             try:
@@ -133,7 +146,7 @@ class SkyWeaverClient:
                 pass
             time.sleep(0.5)
         self.stop_local()
-        raise RuntimeError(f"the backend did not answer /health within {timeout} s")
+        raise ToolError(f"the backend did not answer /health within {timeout} s")
 
     def stop_local(self) -> dict[str, Any]:
         if self._process is None or self._process.poll() is not None:
@@ -219,8 +232,12 @@ def build_server(base_url: str | None = None) -> MCPServer:
         """
 
         if intent is not None and (latitude is None or longitude is None):
-            raise ValueError("an intent needs a latitude and a longitude")
-        async with connect(client.ws_url(), max_size=None) as websocket:
+            raise ToolError("an intent needs a latitude and a longitude")
+        try:
+            websocket = await connect(client.ws_url(), max_size=None)
+        except OSError as error:
+            raise client._unreachable(error) from error
+        try:
             initial = json.loads(await websocket.recv())
             if intent is not None:
                 await client.post(f"/intent/{intent}", {"latitude": latitude, "longitude": longitude})
@@ -231,6 +248,8 @@ def build_server(base_url: str | None = None) -> MCPServer:
                     received.append(summarize_scene(json.loads(message)))
             except TimeoutError:
                 pass
+        finally:
+            await websocket.close()
         return {
             "on_connection": summarize_scene(initial),
             "intent": intent,

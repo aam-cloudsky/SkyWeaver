@@ -8,9 +8,9 @@ Both only read: they never change the scene.
 from __future__ import annotations
 
 import pytest
+import reference_harness as harness
 from fastapi.testclient import TestClient
 
-import reference_harness as harness
 from skyweaver.flow import NODES
 
 NODE_NAMES = [function.__name__ for function, _ in NODES]
