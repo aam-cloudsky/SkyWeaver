@@ -60,6 +60,18 @@ class ApplicationContext:
         return self.runtime.get_transport_scene()
 
     # ======================================================
+    # Observation of Reed (read only)
+    # ======================================================
+
+    def node_states(self) -> list[dict]:
+
+        return self.runtime.node_states()
+
+    def recent_trace(self, limit: int = 50) -> list[dict]:
+
+        return self.runtime.recent_trace(limit)
+
+    # ======================================================
     # Intent Dispatching
     # ======================================================
 

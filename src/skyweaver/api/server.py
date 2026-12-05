@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from importlib.metadata import version
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -127,6 +127,17 @@ class SkyWeaverBackend:
         def get_scene():
 
             return self._scene
+
+        # Read-only observation of the Reed session (issue of the MCP server).
+        @app.get("/reed/nodes")
+        def reed_nodes():
+
+            return {"nodes": context.node_states()}
+
+        @app.get("/reed/trace")
+        def reed_trace(limit: int = Query(50, ge=1, le=1000)):
+
+            return {"events": context.recent_trace(limit)}
 
         @app.websocket("/ws")
         async def websocket_endpoint(websocket: WebSocket):
