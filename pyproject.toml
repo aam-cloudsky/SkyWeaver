@@ -42,6 +42,15 @@ dev = [
     "httpx (>=0.27.0)",
     "websockets (>=13.0)"
 ]
+# The MCP server of SkyWeaver (skyweaver.mcp_server), a client of the API.
+mcp = [
+    "mcp (>=2.3.0,<3.0.0)",
+    "httpx (>=0.27.0)",
+    "websockets (>=13.0)"
+]
+
+[project.scripts]
+skyweaver-mcp = "skyweaver.mcp_server:main"
 
 
 [build-system]

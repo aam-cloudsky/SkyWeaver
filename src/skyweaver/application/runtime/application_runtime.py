@@ -8,7 +8,7 @@ from skyweaver.application.runtime.materialization.scene_materializer import (
     SceneMaterializer,
     SceneSnapshot,
 )
-from skyweaver.flow import push_and_wait, start_session
+from skyweaver.flow import NODES, push_and_wait, start_session
 
 
 class ApplicationRuntime:
@@ -75,6 +75,45 @@ class ApplicationRuntime:
         """Reed's execution trace of the session (bounded ring buffer)."""
 
         return self._session.trace
+
+    def node_states(self) -> list[dict]:
+        """The state of every node of the flow, in the order of the chain.
+
+        Read only: Reed 3 keeps, for each node, its state (idle, running,
+        waiting, returned, failed, cancelled), the revision of its last
+        committed value, the submission that made its last transition and
+        the error of its last call if it failed.
+        """
+
+        with self._lock:
+            records = [self._session.state(function) for function, _ in NODES]
+        return [
+            {
+                "node": record.node.__name__,
+                "state": record.state.value,
+                "revision": record.revision,
+                "submission": record.submission,
+                "error": None
+                if record.error is None
+                else f"{type(record.error).__name__}: {record.error}",
+            }
+            for record in records
+        ]
+
+    def recent_trace(self, limit: int = 50) -> list[dict]:
+        """The last `limit` events of Reed's execution trace, oldest first."""
+
+        events = self._session.trace.events[-limit:] if limit > 0 else ()
+        return [
+            {
+                "event": event.event_type,
+                "node": event.node_id.rsplit(".", 1)[-1] or None,
+                "submission": event.submission,
+                "detail": event.detail,
+                "timestamp": event.timestamp,
+            }
+            for event in events
+        ]
 
     def snapshot(self):
         """The current values of the flow (a Reed snapshot, read only)."""

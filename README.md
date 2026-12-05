@@ -110,6 +110,37 @@ AirspaceGraphPack → Routes → SceneSnapshot
 
 In Reed 3 a session runs its propagations on a thread of its own, and `push()` returns as soon as Reed takes the submission. SkyWeaver reads the scene right after each push, so it pushes through `skyweaver.flow.push_and_wait`: it waits until the work of that push is done and raises the error of a node, if any. The behavior is the one of Reed 2 (the same scenes, the same functions re-executed). The session must be closed: `ApplicationRuntime` and `ApplicationContext` have `close()` and work with `with`, and the server closes the context when the application shuts down. The tests fail if a session is left open.
 
+The state of the session can be read without changing it: `GET /reed/nodes` returns, for every node of the flow, its state in Reed 3 (idle, running, waiting, returned, failed, cancelled), the revision of its last value, the submission of its last change and the error of its last call; `GET /reed/trace?limit=N` returns the last events of Reed's execution trace.
+
+---
+
+## MCP server
+
+`skyweaver.mcp_server` offers the interface for programs as tools to a language model, so that an assistant can drive SkyWeaver end to end and report what it saw. It is a client of the backend, like the dashboard: it calls the HTTP API and the WebSocket and adds no behavior.
+
+| Tool | What it does |
+|---|---|
+| `start_local_server`, `stop_local_server`, `local_server_log` | Start a backend on this machine (`examples/droneport_experiment/run_server.py`), stop it, read its log |
+| `health`, `get_scene` | Whether the backend answers; the scene, as layer counts or in full |
+| `add_vertiport`, `remove_vertiport`, `toggle_restriction` | The three intents, at a WGS84 point; each returns the scene after it |
+| `wait_next_scene` | Listen on the WebSocket, optionally send one intent, count the scenes that arrive (bug B1: none after an intent) |
+| `node_states`, `recent_trace` | The Reed session, read only |
+
+Install the extra and register the server (stdio) in Claude Code:
+
+```bash
+uv pip install --python .venv/bin/python -e ".[dev,mcp]"
+claude mcp add skyweaver -- /absolute/path/to/SkyWeaver/.venv/bin/skyweaver-mcp
+```
+
+or in the Claude desktop app, in its configuration file of MCP servers:
+
+```json
+{"mcpServers": {"skyweaver": {"command": "/absolute/path/to/SkyWeaver/.venv/bin/skyweaver-mcp"}}}
+```
+
+By default the tools talk to `http://127.0.0.1:8000`; set `SKYWEAVER_URL` for another backend, or call `start_local_server` first. `tests/test_mcp_server.py` runs the proving sequence through an MCP client with no assistant: a backend answers, a droneport is added, the scene read back contains it, and every node of the flow settled.
+
 ---
 
 ## Roadmap
