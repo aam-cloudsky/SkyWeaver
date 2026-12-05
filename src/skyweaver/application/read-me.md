@@ -82,6 +82,8 @@ Threads. Reed 3 runs the propagations of a session on a thread of its own (`reed
 
 Life cycle. The runtime owns its session and must be closed: `runtime.close()`, `context.close()`, or `with`. The FastAPI app closes the context in its lifespan, when the server shuts down. A session never closed warns `unclosed Session` when it is collected; the tests turn that warning into an error.
 
+Observation. `node_states()` returns the record that Reed 3 keeps for every node of the flow (state, revision, submission, error of the last call), and `recent_trace(limit)` the last events of the execution trace. Both only read; the server exposes them as `GET /reed/nodes` and `GET /reed/trace`, and the MCP server (`skyweaver.mcp_server`) as tools.
+
 ---
 
 ## ApplicationContext
