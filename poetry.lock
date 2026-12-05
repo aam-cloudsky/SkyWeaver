@@ -2794,7 +2794,7 @@ requests = "*"
 
 [[package]]
 name = "reed-sync"
-version = "2.0.0"
+version = "3.0.0"
 description = "A state synchronization engine for declarative dataflow applications"
 optional = false
 python-versions = ">=3.12"
@@ -2806,14 +2806,14 @@ develop = false
 rich = ">=15.0.0"
 
 [package.extras]
-dev = ["pytest (>=8.0)", "pytest-cov (>=5.0)", "ruff (>=0.8)"]
+dev = ["pytest (>=8.0)", "pytest-cov (>=5.0)", "pytest-timeout (>=2.3)", "ruff (>=0.8)"]
 otel = ["opentelemetry-api (>=1.20)", "opentelemetry-sdk (>=1.20)"]
 
 [package.source]
 type = "git"
 url = "https://github.com/aam-cloudsky/Reed.git"
-reference = "v2.0.0"
-resolved_reference = "5939bae55bdd7ea7f9ec98e64bd81aef7c2a477e"
+reference = "v3.0.0"
+resolved_reference = "c3684d49c20b8cdb3d3201c685b9c5dc2625d63b"
 
 [[package]]
 name = "referencing"
@@ -3854,4 +3854,4 @@ dev = ["httpx", "pytest", "websockets"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12"
-content-hash = "71f088e6a53799eb076268576c71b88004c511a43b54db46e0d8e58dfd9ae174"
+content-hash = "2be0df16dd5c54d1d6e7584a8521ef9c51800c941de83b1c241ca8efefba57e9"

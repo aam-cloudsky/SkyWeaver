@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,6 +49,23 @@ class CaseStudy:
         """A fresh grid: tests that mark cells must not share one."""
 
         return build_grid(self.domain, self.configuration)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_reed_thread_left():
+    """Every Reed session opened by the tests is closed by the end of the run.
+
+    A Reed 3 session runs on threads named `reed-...`; closing it ends them.
+    """
+
+    yield
+    deadline = time.monotonic() + 5.0
+    while True:
+        left = sorted(t.name for t in threading.enumerate() if t.name.startswith("reed-"))
+        if not left or time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
+    assert not left, f"Reed sessions left open by the tests: {left}"
 
 
 @pytest.fixture(scope="session")
