@@ -1,4 +1,6 @@
 import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from importlib.metadata import version
 from fastapi.middleware.cors import CORSMiddleware
@@ -95,9 +97,17 @@ class SkyWeaverBackend:
 
         context.subscribe_scene(self._on_scene_update)
 
+        @asynccontextmanager
+        async def lifespan(app: FastAPI):
+            # The context owns a Reed session (and its threads): close it
+            # when the application shuts down.
+            yield
+            context.close()
+
         app = FastAPI(
             title=PACKAGE_NAME,
             version=version(PACKAGE_NAME),
+            lifespan=lifespan,
         )
 
         app.add_middleware(

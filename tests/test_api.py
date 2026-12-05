@@ -22,8 +22,10 @@ INTENTS = (
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    return TestClient(harness.build_app())
+def client():
+    # `with` runs the lifespan of the app, which closes the context at the end.
+    with TestClient(harness.build_app()) as client:
+        yield client
 
 
 def test_health(client: TestClient) -> None:

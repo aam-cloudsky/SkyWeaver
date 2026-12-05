@@ -92,15 +92,15 @@ def _run_full_trial() -> dict:
         runtime = ApplicationRuntime(config_path=str(CONFIG_PATH))
         elapsed = time.perf_counter() - t0
 
-    routes = runtime.snapshot()[Routes]
-
-    return {
-        "intent": "full_recompute",
-        "elapsed_seconds": elapsed,
-        "nodes_reexecuted": _started(runtime, set()),
-        "nodes_total": TOTAL_NODES,
-        "paths_after": len(routes.routes_graph.paths),
-    }
+    with runtime:
+        routes = runtime.snapshot()[Routes]
+        return {
+            "intent": "full_recompute",
+            "elapsed_seconds": elapsed,
+            "nodes_reexecuted": _started(runtime, set()),
+            "nodes_total": TOTAL_NODES,
+            "paths_after": len(routes.routes_graph.paths),
+        }
 
 
 def _run_intent_trial(intent_name: str) -> dict:
@@ -118,6 +118,18 @@ def _run_intent_trial(intent_name: str) -> dict:
     from skyweaver.application.runtime.application_context import (
         ApplicationContext,
     )
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        runtime = ApplicationRuntime(config_path=str(CONFIG_PATH))
+        context = ApplicationContext(runtime=runtime)
+    with context:
+        return _measure_intent(intent_name, runtime, context, buf)
+
+
+def _measure_intent(intent_name: str, runtime, context, buf) -> dict:
+    import contextlib
+
     from skyweaver.application.intents.toggle_restriction import (
         ToggleRestriction,
     )
@@ -138,11 +150,6 @@ def _run_intent_trial(intent_name: str) -> dict:
     from skyweaver.units.domain.frame.domain import Domain
     from skyweaver.units.hexgrid.structure.hexgrid import HexGrid
     from shapely.geometry import Point as ShapelyPoint
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        runtime = ApplicationRuntime(config_path=str(CONFIG_PATH))
-        context = ApplicationContext(runtime=runtime)
 
     snapshot = runtime.snapshot()
     paths_before = len(snapshot[Routes].routes_graph.paths)

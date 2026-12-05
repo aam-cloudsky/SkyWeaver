@@ -24,7 +24,14 @@ class ApplicationRuntime:
     Threads: one lock serializes every use of the session. The startup runs
     on the constructing thread; each intent runs on the thread that calls
     `transact` (a FastAPI worker thread for the HTTP endpoints). Two intents
-    therefore never interleave a snapshot read and a feed.
+    therefore never interleave a snapshot read and a feed. With Reed 3 the
+    propagation itself runs on the session's own thread; `transact` waits
+    for it (`push_and_wait`) while it holds the lock, then calls the
+    subscribers on its own thread, as before.
+
+    Life cycle: the runtime owns its session and must be closed (`close()`,
+    or `with ApplicationRuntime(...) as runtime:`); closing ends the threads
+    of Reed. The server closes it when the application shuts down.
 
     Runtime pipeline:
         transact(update)
@@ -49,6 +56,7 @@ class ApplicationRuntime:
 
         with self._lock:
             self._session: Session = start_session(Path(config_path))
+            self._closed = False
             self._scene: SceneSnapshot = self._session.snapshot()[SceneSnapshot]
 
     # ======================================================
@@ -85,6 +93,8 @@ class ApplicationRuntime:
         """
 
         with self._lock:
+            if self._closed:
+                raise RuntimeError("the runtime is closed")
             value = update(self._session.snapshot())
             if value is None:
                 return False
@@ -108,3 +118,21 @@ class ApplicationRuntime:
         self._callbacks.append(callback)
 
         callback(self._scene)
+
+    def close(self) -> None:
+        """Close the Reed session (its threads end). Idempotent."""
+
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._callbacks.clear()
+            close = getattr(self._session, "close", None)  # Reed 2 sessions have none
+            if close is not None:
+                close()
+
+    def __enter__(self) -> "ApplicationRuntime":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()

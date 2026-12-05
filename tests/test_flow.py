@@ -59,9 +59,17 @@ def seen(session) -> set[str]:
     return {event.node_execution_id for event in session.trace.events}
 
 
+def close(*sessions) -> None:
+    for session in sessions:
+        if hasattr(session, "close"):  # Reed 2 sessions have no close()
+            session.close()
+
+
 @pytest.fixture(scope="module")
 def session():
-    return start_session(harness.CONFIG_PATH)
+    session = start_session(harness.CONFIG_PATH)
+    yield session
+    close(session)
 
 
 def test_reference_sequence_through_the_session() -> None:
@@ -70,6 +78,7 @@ def test_reference_sequence_through_the_session() -> None:
         if step.endpoint is not None:
             assert apply_intent(session, step.endpoint, step.payload), step.name
         assert scene_of(session) == harness.read_reference(step.name), step.name
+    close(session)
 
 
 def test_startup_fires_every_node_once() -> None:
@@ -77,6 +86,7 @@ def test_startup_fires_every_node_once() -> None:
     assert firings(session, set()) == Counter(
         {function.__name__: 1 for function, _ in NODES}
     )
+    close(session)
 
 
 @pytest.mark.parametrize(
@@ -102,6 +112,7 @@ def test_each_intent_fires_routes_and_scene_once(endpoint, payload, expected) ->
     assert set(fired) == expected
     assert fired["compute_routes"] == 1
     assert fired["materialize_scene"] == 1
+    close(session)
 
 
 def test_a_rejected_intent_feeds_nothing(session) -> None:
@@ -126,3 +137,4 @@ def test_the_flow_is_reusable() -> None:
     first = start_session(harness.CONFIG_PATH, flow)
     second = start_session(harness.CONFIG_PATH, flow)
     assert scene_of(first) == scene_of(second) == harness.read_reference("00_startup")
+    close(first, second)
