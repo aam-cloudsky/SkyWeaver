@@ -64,6 +64,73 @@ try {
     await page.locator('.state dd').nth(3).textContent(),
   )
   check(released > 0, `packages were released (${released})`)
+  // At the most the machine reaches, the aircraft drawn move without stopping:
+  // one aircraft is followed at every picture of the page for eight seconds.
+  await page.getByRole('button', { name: 'Max' }).click()
+  await page.getByText('machine limit').waitFor({ timeout: 15000 })
+  await page.waitForTimeout(3000)
+  const motion = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const { drawn } = window.skyweaverDebug
+        const first = drawn(performance.now())[0]?.id
+        const samples = []
+        const started = performance.now()
+        const sample = (now) => {
+          const fix = drawn(now).find((aircraft) => aircraft.id === first)
+          if (fix) {
+            samples.push([now, fix.lon, fix.lat])
+          }
+          if (now - started < 8000) {
+            requestAnimationFrame(sample)
+            return
+          }
+          let longest = 0
+          let since = samples[0]?.[0] ?? 0
+          let moved = 0
+          for (let index = 1; index < samples.length; index += 1) {
+            const [now, lon, lat] = samples[index]
+            if (lon !== samples[index - 1][1] || lat !== samples[index - 1][2]) {
+              since = now
+              moved += 1
+            }
+            longest = Math.max(longest, now - since)
+          }
+          resolve({ id: first, samples: samples.length, moved, longest: Math.round(longest) })
+        }
+        requestAnimationFrame(sample)
+      }),
+  )
+  check(motion.samples > 20, `an aircraft is followed (${motion.id}, ${motion.samples} pictures)`)
+  check(
+    motion.longest < 250,
+    `it never stands still for a quarter of a second (longest ${motion.longest} ms, moved in ${motion.moved} pictures)`,
+  )
+
+  // A click on a droneport opens its window, with the counts of the run.
+  const place = await page.evaluate(() => {
+    const app = document.querySelector('#app').__vue_app__
+    const pinia = app.config.globalProperties.$pinia._s
+    const names = Object.keys(pinia.get('traffic').run.droneports ?? {})
+    const layer = pinia.get('runtime').getLayer('vertiports')
+    const index = Number(names[0].slice(1))
+    const point = layer.geojson.features[index].geometry.coordinates
+    const { map } = window.skyweaverDebug
+    map.jumpTo({ center: point, zoom: 13 })
+    return { name: names[0] }
+  })
+  await page.waitForTimeout(1500)
+  const size = page.viewportSize()
+  await page.mouse.click(size.width / 2, size.height / 2)
+  const droneportWindow = page.locator('.droneport-window')
+  await droneportWindow.waitFor({ timeout: 5000 })
+  const text = await droneportWindow.textContent()
+  check(
+    text.includes(place.name) && text.includes('Aircraft ready') && text.includes('Packages waiting'),
+    `a click on droneport ${place.name} opens its window (${text.replace(/\s+/g, ' ').trim()})`,
+  )
+  await page.screenshot({ path: `${shots}/first-flight-droneport.png` })
+
   if (process.env.FIRST_FLIGHT_WAIT) {
     await page.waitForTimeout(Number(process.env.FIRST_FLIGHT_WAIT) * 1000)
   }

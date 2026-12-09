@@ -23,12 +23,9 @@ from typing import Any
 import websockets
 
 from skyweaver.model.loom import LoomSession
-from skyweaver.units.loom import client
 
 logger = logging.getLogger(__name__)
 
-POLL_PERIOD = 0.5
-"""Real seconds between two readings of the state of the run."""
 FRAMES_PER_SECOND = 8.0
 """Frames wanted for each real second, whatever the rate of the run."""
 SHORTEST_PERIOD = 1.0 / 15.0
@@ -57,9 +54,22 @@ def frame_period(asked: float, reached: float = 0.0) -> float:
 
     if asked <= 0.0:
         return 1.0
-    rate = min(asked, reached) if reached > 0.0 else asked
+    # Before the run shows its rate, the shortest period: frames come at once,
+    # and the period grows with the rate the frames report.
+    rate = min(asked, reached) if reached > 0.0 else min(asked, 1.0)
     intervals = max(1, round(rate / FRAMES_PER_SECOND / SHORTEST_PERIOD))
     return intervals * SHORTEST_PERIOD
+
+
+def same_period(wanted: float, present: float) -> bool:
+    """Whether `wanted` is close enough to `present` to keep the subscription.
+
+    The rate reached moves a little all the time. A new subscription for each
+    small move would send frames at uneven times, so the period changes only
+    when it is off by more than a quarter.
+    """
+
+    return abs(wanted - present) <= 0.25 * present
 
 
 class LoomRelay:
@@ -168,47 +178,29 @@ class LoomRelay:
             async with websockets.connect(address, proxy=None) as stream:
                 await stream.recv()  # hello
                 period = 1.0
-                await stream.send(json.dumps({"type": "subscribe", "period": period}))
 
-                async def poll() -> None:
-                    nonlocal state, period
-                    while True:
-                        try:
-                            state = await client.read_state(
-                                session.url, session.session
-                            )
-                            wanted = frame_period(
-                                float(state.get("rate_asked") or 0.0),
-                                float(state.get("rate_reached") or 0.0),
-                            )
-                            if abs(wanted - period) > 1e-9:
-                                await stream.send(
-                                    json.dumps({"type": "subscribe", "period": wanted})
-                                )
-                                period = wanted
-                            self._emit(self._message(session, frame, state))
-                        except (client.LoomUnreachable, client.LoomRefused) as error:
-                            # One reading failed: keep the last state and try again.
-                            logger.warning("The state of Loom was not read: %s", error)
-                        await asyncio.sleep(POLL_PERIOD)
+                async def subscribe() -> None:
+                    # Each frame carries the state of the run: no other reading.
+                    await stream.send(
+                        json.dumps({"type": "subscribe", "period": period, "state": True})
+                    )
 
-                poller = asyncio.create_task(poll())
-                try:
-                    async for text in stream:
-                        message = json.loads(text)
-                        if message.get("type") == "frame":
-                            frame = message
-                            self._emit(self._message(session, frame, state))
-                        elif message.get("type") == "closed":
-                            break
-                finally:
-                    poller.cancel()
-                    try:
-                        await poller
-                    except asyncio.CancelledError:
-                        pass
-                    except Exception:
-                        logger.exception("The reading of the state of Loom stopped")
+                await subscribe()
+                async for text in stream:
+                    message = json.loads(text)
+                    if message.get("type") == "frame":
+                        frame = message
+                        state = message.get("state", state)
+                        self._emit(self._message(session, frame, state))
+                        wanted = frame_period(
+                            float((state or {}).get("rate_asked") or 0.0),
+                            float((state or {}).get("rate_reached") or 0.0),
+                        )
+                        if not same_period(wanted, period):
+                            period = wanted
+                            await subscribe()
+                    elif message.get("type") == "closed":
+                        break
         except asyncio.CancelledError:
             raise
         except Exception as error:

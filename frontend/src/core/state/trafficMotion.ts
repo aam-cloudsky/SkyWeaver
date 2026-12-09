@@ -54,30 +54,38 @@ export function receive(
     return
   }
   const newest = frames[frames.length - 1]
-  if (newest && (seq < (lastSeq ?? seq) || time <= newest.time)) {
+  lastSeq = seq
+  if (newest && time === newest.time) {
+    // The same instant again (a new subscription, a pause): the newest
+    // positions are replaced and the motion goes on.
+    newest.fixes = new Map(aircraft.map((fix) => [fix.id, fix]))
+    return
+  }
+  if (newest && time < newest.time) {
     clear() // a reset: the frames start again
+    lastSeq = seq
   }
   const before = frames[frames.length - 1]
-  if (before) {
-    const real = now - before.at
-    const simulated = time - before.time
-    if (real > 0 && real < SILENCE) {
-      const measured = simulated / real
-      pace = pace > 0 ? pace * 0.7 + measured * 0.3 : measured
-      period = simulated
-    } else {
-      // After a pause the run resumes: draw from the frame before the silence.
-      playhead = before.time
-      pace = 0
-    }
-  } else {
+  if (before && now - before.at >= SILENCE) {
+    // After a pause the run resumes: draw from the frame before the silence.
+    frames = [before]
+    before.at = now
+    playhead = before.time
+    pace = 0
+  }
+  if (!before) {
     playhead = time
   }
   frames.push({ time, at: now, fixes: new Map(aircraft.map((fix) => [fix.id, fix])) })
   if (frames.length > KEPT) {
     frames.shift()
   }
-  lastSeq = seq
+  // The pace over all the frames kept: one late frame changes it little.
+  const oldest = frames[0]
+  if (frames.length > 1 && now > oldest.at) {
+    pace = (time - oldest.time) / (now - oldest.at)
+    period = (time - oldest.time) / (frames.length - 1)
+  }
 }
 
 function advance(now: number): void {

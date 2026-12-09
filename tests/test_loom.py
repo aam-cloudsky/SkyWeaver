@@ -417,8 +417,8 @@ def test_the_frame_period_follows_the_rate_reached_when_the_run_is_slower() -> N
     slow = frame_period(20.0, 2.0)
     assert slow == pytest.approx(0.25, abs=SHORTEST_PERIOD)
     assert slow / 2.0 < 0.2  # real seconds between two frames
-    # No rate reached yet: the rate asked decides.
-    assert frame_period(5.0) == frame_period(5.0, 0.0)
+    # No rate reached yet: the shortest period, whatever the rate asked.
+    assert frame_period(1000.0) == frame_period(1000.0, 0.0) == 2 * SHORTEST_PERIOD
     # Never closer than one decision interval, and a whole number of them.
     assert frame_period(1.0, 0.1) == SHORTEST_PERIOD
     assert frame_period(20.0, 2.03) == frame_period(20.0, 1.97)

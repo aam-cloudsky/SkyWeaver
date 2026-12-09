@@ -733,7 +733,9 @@ onMounted(() => {
 
         opacity: 1,
 
-        pickable: true,
+        // Not pickable: it lies over the icons, has no handler, and took the
+        // click that opens the window of a droneport.
+        pickable: false,
       }),
     ]
   }
@@ -897,6 +899,57 @@ onMounted(() => {
   }
 )
 
+  // For the checks of the page (tools/check_first_flight.mjs): the map and
+  // the aircraft as drawn.
+  ;(window as any).skyweaverDebug = { map, drawn, overlay }
+
+  // The window of a droneport: opened by a click on its icon, anchored to it
+  // on the map, and kept up to date with the counts of the run.
+  const droneportWindow = new maplibregl.Popup({
+    className: 'droneport-window',
+    closeButton: true,
+    closeOnClick: false,
+    offset: 30,
+    maxWidth: '280px',
+  })
+
+  droneportWindow.on('close', () => {
+    trafficStore.selectedDroneport = null
+  })
+
+  const row = (label: string, value: string | number) =>
+    `<div class="dw-row"><span>${label}</span><b>${value}</b></div>`
+
+  watch(
+    () => [trafficStore.selectedDroneport, trafficStore.run.droneports] as const,
+    ([selected, counts]) => {
+      if (!selected) {
+        if (droneportWindow.isOpen()) {
+          droneportWindow.remove()
+        }
+        return
+      }
+      const count = counts?.[selected.name]
+      const body = count
+        ? row('Aircraft ready', `${count.ready} of ${count.fleet}`) +
+          row('Away or assigned', count.fleet - count.ready) +
+          row('Packages waiting', count.waiting)
+        : '<p class="dw-note">Not in the network of the run: no corridor reaches it.</p>'
+      droneportWindow
+        .setLngLat([selected.lon, selected.lat])
+        .setHTML(
+          `<div class="dw-kicker">Droneport</div>` +
+            `<div class="dw-title">${selected.name}</div>` +
+            body +
+            `<div class="dw-position">${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}</div>`,
+        )
+      if (!droneportWindow.isOpen()) {
+        droneportWindow.addTo(map)
+      }
+    },
+    { deep: true },
+  )
+
   map.on('click', async (event) => {
 
     if (operationalStore.activeTool === 'droneport') {
@@ -963,5 +1016,70 @@ onMounted(() => {
 
 :deep(.skyweaver-layer-hidden) {
   opacity: 0.35;
+}
+
+:deep(.droneport-window .maplibregl-popup-content) {
+  min-width: 210px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-strong);
+  backdrop-filter: var(--blur-panel);
+  box-shadow: var(--shadow-panel);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+:deep(.droneport-window .maplibregl-popup-tip) {
+  border-top-color: var(--bg-strong);
+  border-bottom-color: var(--bg-strong);
+}
+
+:deep(.droneport-window .maplibregl-popup-close-button) {
+  right: 6px;
+  top: 4px;
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+
+:deep(.droneport-window .dw-kicker) {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+}
+
+:deep(.droneport-window .dw-title) {
+  margin: 2px 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+:deep(.droneport-window .dw-row) {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border-soft);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+:deep(.droneport-window .dw-row b) {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.droneport-window .dw-note) {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+:deep(.droneport-window .dw-position) {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 </style>

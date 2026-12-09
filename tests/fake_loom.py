@@ -22,6 +22,7 @@ class FakeLoom:
         self.refuse_description: str | None = None
         self.refuse_commands = False
         self.periods: list[float] = []
+        self.with_state: list[bool] = []
         self._streams: dict[str, list[asyncio.Queue[dict[str, Any]]]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self.app = self._build()
@@ -41,6 +42,7 @@ class FakeLoom:
             "seq": int(time),
             "time": time,
             "entities": entities,
+            "state": self._state(session),
         }
 
         def offer() -> None:
@@ -146,6 +148,7 @@ class FakeLoom:
                     message = await websocket.receive_json()
                     if message.get("type") == "subscribe":
                         self.periods.append(float(message.get("period", 1.0)))
+                        self.with_state.append(bool(message.get("state", False)))
             except WebSocketDisconnect:
                 pass
             finally:

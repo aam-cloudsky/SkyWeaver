@@ -43,14 +43,45 @@ const late = newest - steady[steady.length - 1]
 assert.ok(late >= 0, 'nothing is drawn ahead of the newest frame')
 assert.ok(late < 40, `the picture is late by a few frames at most (${late / 10} frames)`)
 
+// A harder stream, as a run at the limit of the machine gives it: the period
+// of the frames changes, a frame of the same instant arrives twice, and the
+// arrivals are uneven. The aircraft still never stops and never goes back.
+{
+  const rough = []
+  let period = 0.27
+  for (let draw = 0; draw < 900; draw += 1) {
+    while (now >= nextFrame) {
+      seq += 1
+      simulated += period
+      receive(seq, simulated, [fix(simulated * 10)], now)
+      if (seq % 17 === 0) {
+        seq += 1
+        receive(seq, simulated, [fix(simulated * 10)], now + 3) // the same instant
+        period = period === 0.27 ? 0.4 : 0.27
+      }
+      nextFrame += (period / 2.2) * 1000 * (0.7 + 0.6 * ((seq * 7919) % 100) / 100)
+    }
+    rough.push(lon(now))
+    now += 16
+  }
+  const tail = rough.slice(150)
+  const moves = tail.slice(1).map((value, index) => value - tail[index])
+  assert.ok(moves.every((move) => move >= 0), 'rough stream: never back')
+  const stops = moves.filter((move) => move === 0).length
+  assert.equal(stops, 0, `rough stream: never stopped (${stops} stops)`)
+  const average = moves.reduce((a, b) => a + b, 0) / moves.length
+  assert.ok(Math.max(...moves) < average * 3, `rough stream: no jump (${Math.max(...moves)} against ${average})`)
+}
+const newestRough = simulated * 10
+
 // The run stops: the aircraft reaches the newest position and stands.
-assert.equal(lon(now + 5000), newest)
+assert.equal(lon(now + 5000), newestRough)
 
 // An aircraft that takes off appears with its frame; one that landed leaves.
 // (After a silence the pace is measured again, from the next two frames.)
 receive(seq + 1, simulated + 1, [fix(7, 'b')], now + 5100)
 assert.equal(lon(now + 5100, 'b'), undefined)
-assert.equal(lon(now + 5100), newest)
+assert.equal(lon(now + 5100), newestRough)
 receive(seq + 2, simulated + 2, [fix(8, 'b')], now + 5200)
 assert.equal(lon(now + 9000, 'b'), 8)
 assert.equal(lon(now + 9000), undefined)

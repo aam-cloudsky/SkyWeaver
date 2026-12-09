@@ -60,6 +60,10 @@ service of Loom ══ stream ══▶ relay (projection) ══ /ws/traffic �
   asks for about eight frames for each real second, whatever the rate.
   When the run is slower than the rate asked, the period follows the rate
   reached, so the frames keep arriving about eight times a second.
+- The relay makes no reading of its own: it subscribes with `"state": true`
+  and each frame of Loom carries the state of the run. It asks for a new
+  period only when the present one is off by more than a quarter.
+- A click on a droneport opens its window on the map, with its counts.
 - The page does not draw the frames as they arrive. It keeps the last frames
   in a short queue and a playhead runs through them about two frames behind
   the newest one, at the pace the frames themselves show

@@ -150,6 +150,10 @@ export const useTrafficStore = defineStore('traffic', {
       }
       this.aircraft = message.aircraft
       this.run = message.run ?? {}
+      // A page opened on a run that is running shows the pace of that run.
+      if (!this.busy && this.run.mode === 'running' && this.run.rate_asked) {
+        this.rate = this.run.rate_asked
+      }
       receive(message.seq, message.time, message.aircraft, performance.now())
       if (this.run.mode === 'idle') {
         this.time = 0
@@ -184,10 +188,12 @@ export const useTrafficStore = defineStore('traffic', {
     },
 
     async setRate(rate: number) {
+      const running = this.run.mode === 'running'
       this.rate = rate
       // A running run takes the new rate at once: pause, then start again.
-      if (this.run.mode === 'running') {
+      if (running) {
         await this.command('pause')
+        this.rate = rate
         await this.command('start')
       }
     },
