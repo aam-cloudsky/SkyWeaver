@@ -1,9 +1,11 @@
+import { API_BASE } from '@/core/services/endpoints'
+
 export async function checkBackendHealth() {
 
     try {
 
         const response = await fetch(
-            `${import.meta.env.VITE_API_BASE_URL}/health`
+            `${API_BASE}/health`
         )
 
         return response.ok

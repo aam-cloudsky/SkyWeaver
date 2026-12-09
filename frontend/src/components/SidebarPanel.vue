@@ -11,15 +11,15 @@
   </section>
 
   <section class="panel-card">
+    <SimulationPanel />
+  </section>
+
+  <section class="panel-card">
     <LayerTree />
   </section>
 
   <section class="panel-card">
     <MetricsPanel />
-  </section>
-
-  <section class="panel-card">
-    <ScenarioControls />
   </section>
 
   <section class="panel-card">
@@ -33,7 +33,7 @@
 <script setup lang="ts">
 import LayerTree from './LayerTree.vue'
 import MetricsPanel from './MetricsPanel.vue'
-import ScenarioControls from './ScenarioControls.vue'
+import SimulationPanel from './SimulationPanel.vue'
 import InspectorPanel from './InspectorPanel.vue'
 </script>
 
@@ -46,6 +46,7 @@ import InspectorPanel from './InspectorPanel.vue'
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-y: auto;
 }
 
 .sidebar-hero {

@@ -21,9 +21,15 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useOperationalStore } from '@/core/state/operationalStore'
 import { useRuntimeStore } from '@/core/state/runtimeStore'
+import { useTrafficStore } from '@/core/state/trafficStore'
+import type { Aircraft } from '@/core/state/trafficStore'
+import { API_BASE } from '@/core/services/endpoints'
 
 const operationalStore =
   useOperationalStore()
+
+const trafficStore =
+  useTrafficStore()
 
 const runtimeStore =
   useRuntimeStore()
@@ -93,16 +99,35 @@ type InfrastructurePoint = {
 type LayerVisibilityState = {
   droneports: boolean
   heliports: boolean
+  routes: boolean
+  corridors: boolean
+  aircraft: boolean
 }
+
+type StraightCorridor = {
+  path: [number, number][]
+  crossesRestricted: boolean
+}
+
+// Colors of the traffic: an aircraft with a package, one returning empty.
+const LOADED_FILL: [number, number, number, number] = [253, 230, 138, 255]
+const LOADED_LINE: [number, number, number, number] = [255, 247, 214, 255]
+const RETURNING_FILL: [number, number, number, number] = [8, 17, 31, 230]
+const RETURNING_LINE: [number, number, number, number] = [147, 197, 253, 255]
 
 const selectedInfrastructure = {
   position: null as [number, number] | null,
   type: null as InfrastructureType | null,
 }
 
+// The straight corridors, which Loom flies, are shown at first; the routes
+// over the hexagons stay available in the layer panel.
 const layerVisibility: LayerVisibilityState = {
   droneports: true,
   heliports: true,
+  routes: false,
+  corridors: true,
+  aircraft: true,
 }
 
 const pulseAnimation = {
@@ -113,6 +138,23 @@ const pulseAnimation = {
 const corridorAnimation = {
   phase: 0,
 }
+  const getStraightCorridorData = (): StraightCorridor[] => {
+  const layer =
+    runtimeStore.getLayer('corridors')
+
+  if (!layer?.geojson?.features) {
+    return []
+  }
+
+  return layer.geojson.features
+    .filter((feature: any) => feature.geometry?.type === 'LineString')
+    .map((feature: any) => ({
+      path: (feature.geometry as GeoJSON.LineString)
+        .coordinates as [number, number][],
+      crossesRestricted: Boolean(feature.properties?.crosses_restricted),
+    }))
+}
+
   const getCorridorLayerData = () => {
   const layer =
     runtimeStore.getLayer('routes')
@@ -263,8 +305,25 @@ onMounted(() => {
     const infrastructurePoints =
       getInfrastructureLayerData()
 
+    // A backend without straight corridors still shows its routes.
+    const straightCorridors =
+      layerVisibility.corridors
+        ? getStraightCorridorData()
+        : []
+
+    const showRoutes =
+      layerVisibility.routes ||
+      runtimeStore.getLayer('corridors') === undefined
+
     const corridorPaths =
-      getCorridorLayerData()
+      showRoutes
+        ? getCorridorLayerData()
+        : []
+
+    const aircraft: Aircraft[] =
+      layerVisibility.aircraft
+        ? trafficStore.aircraft
+        : []
 
     const operationalRangePolygons =
       buildOperationalRangeFeatures()
@@ -343,6 +402,28 @@ onMounted(() => {
           getPath: corridorAnimation.phase,
         },
       }),
+      new PathLayer<StraightCorridor>({
+        id: 'straight-corridors',
+
+        data: straightCorridors,
+
+        getPath: (d) => d.path,
+
+        // Amber: the segment passes over a restricted cell.
+        getColor: (d) =>
+          d.crossesRestricted
+            ? [251, 191, 36, 230]
+            : [103, 232, 249, 230],
+
+        widthUnits: 'pixels',
+
+        getWidth: 2.5,
+
+        capRounded: true,
+
+        pickable: false,
+      }),
+
       ...(shouldRenderOperationalRanges
         ? [
             new PolygonLayer<any>({
@@ -526,6 +607,43 @@ onMounted(() => {
         pickable: false,
       }),
 
+      new ScatterplotLayer<Aircraft>({
+        id: 'aircraft',
+
+        data: aircraft,
+
+        getPosition: (d) => [d.lon, d.lat],
+
+        radiusUnits: 'pixels',
+
+        getRadius: (d) =>
+          d.id === trafficStore.selected ? 8 : 5,
+
+        getFillColor: (d) =>
+          d.state === 'loaded' ? LOADED_FILL : RETURNING_FILL,
+
+        stroked: true,
+
+        lineWidthUnits: 'pixels',
+
+        getLineWidth: (d) =>
+          d.state === 'loaded' ? 1 : 2,
+
+        getLineColor: (d) =>
+          d.state === 'loaded' ? LOADED_LINE : RETURNING_LINE,
+
+        pickable: true,
+
+        onClick: (info: any) => {
+          trafficStore.selected =
+            info.object ? info.object.id : null
+        },
+
+        updateTriggers: {
+          getRadius: trafficStore.selected,
+        },
+      }),
+
       new ScatterplotLayer({
         id: 'droneports',
 
@@ -584,9 +702,43 @@ onMounted(() => {
 
   const canvas = map.getCanvas()
 
+  // The view that holds every droneport, clear of the side panel.
+  const fitNetwork = (duration: number): boolean => {
+    const points =
+      readPointLayer('vertiports', 'droneport')
+
+    if (points.length < 2) {
+      return false
+    }
+
+    const bounds = new maplibregl.LngLatBounds()
+
+    points.forEach((point) => bounds.extend(point.position))
+
+    const wide = window.innerWidth > 760
+
+    map.fitBounds(bounds, {
+      padding: {
+        left: wide ? 420 : 40,
+        right: wide ? 120 : 40,
+        top: 120,
+        bottom: wide ? 100 : 420,
+      },
+      duration,
+    })
+
+    return true
+  }
+
+  let fitted = false
+
   window.addEventListener(
     'skyweaver-focus-domain',
     () => {
+
+      if (fitNetwork(1600)) {
+        return
+      }
 
       map.easeTo({
         center: [-43.1729, -22.9068],
@@ -620,6 +772,12 @@ onMounted(() => {
       if (typeof detail.heliports === 'boolean') {
         layerVisibility.heliports =
           detail.heliports
+      }
+
+      for (const key of ['routes', 'corridors', 'aircraft'] as const) {
+        if (typeof detail[key] === 'boolean') {
+          layerVisibility[key] = detail[key]
+        }
       }
 
       overlay.setProps({
@@ -656,6 +814,11 @@ onMounted(() => {
     })
 
     map.triggerRepaint()
+
+    // The first scene sets the view on the network.
+    if (!fitted) {
+      fitted = fitNetwork(0)
+    }
   },
   {
     deep: true,
@@ -667,7 +830,7 @@ onMounted(() => {
     if (operationalStore.activeTool === 'droneport') {
 
       const response = await fetch(
-        `${import.meta.env.VITE_API_BASE_URL}/intent/add-vertiport`,
+        `${API_BASE}/intent/add-vertiport`,
         {
           method: 'POST',
 

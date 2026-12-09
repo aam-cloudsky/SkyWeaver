@@ -34,7 +34,7 @@ routing:
 loom:
   rate: 5.0             # simulated seconds for each real second, asked at start
   fleet: 1              # aircraft at each end of each corridor
-  both_ends: true       # false: only the first droneport of each corridor has aircraft
+  both_ends: false      # only the first droneport of each corridor has aircraft; true: both ends
   demand_interval: 600.0  # simulated seconds between two packages on each leg
   lane:
     width: 10.0

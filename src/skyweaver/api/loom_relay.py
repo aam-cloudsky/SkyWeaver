@@ -161,14 +161,22 @@ class LoomRelay:
                 async def poll() -> None:
                     nonlocal state, period
                     while True:
-                        state = await client.read_state(session.url, session.session)
-                        wanted = frame_period(float(state.get("rate_asked") or 0.0))
-                        if abs(wanted - period) > 1e-9:
-                            period = wanted
-                            await stream.send(
-                                json.dumps({"type": "subscribe", "period": period})
+                        try:
+                            state = await client.read_state(
+                                session.url, session.session
                             )
-                        self._emit(self._message(session, frame, state))
+                            wanted = frame_period(
+                                float(state.get("rate_asked") or 0.0)
+                            )
+                            if abs(wanted - period) > 1e-9:
+                                await stream.send(
+                                    json.dumps({"type": "subscribe", "period": wanted})
+                                )
+                                period = wanted
+                            self._emit(self._message(session, frame, state))
+                        except (client.LoomUnreachable, client.LoomRefused) as error:
+                            # One reading failed: keep the last state and try again.
+                            logger.warning("The state of Loom was not read: %s", error)
                         await asyncio.sleep(POLL_PERIOD)
 
                 poller = asyncio.create_task(poll())
@@ -182,8 +190,12 @@ class LoomRelay:
                             break
                 finally:
                     poller.cancel()
-                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                    try:
                         await poller
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception:
+                        logger.exception("The reading of the state of Loom stopped")
         except asyncio.CancelledError:
             raise
         except Exception as error:
