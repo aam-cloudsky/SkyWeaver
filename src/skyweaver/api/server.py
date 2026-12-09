@@ -151,6 +151,7 @@ class SkyWeaverBackend:
                     "packages",
                     "aircraft",
                     "collisions",
+                    "droneports",
                 )
             }
             return state

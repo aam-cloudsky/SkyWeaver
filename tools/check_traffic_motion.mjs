@@ -1,4 +1,4 @@
-// Checks the motion between two frames (frontend/src/core/state/trafficMotion.ts).
+// Checks the motion between the frames (frontend/src/core/state/trafficMotion.ts).
 //
 //   node --experimental-strip-types tools/check_traffic_motion.mjs
 import assert from 'node:assert/strict'
@@ -8,30 +8,58 @@ const { drawn, receive } = await import('../frontend/src/core/state/trafficMotio
 const fix = (lon, id = 'a') => ({ id, lon, lat: 0, state: 'loaded' })
 const lon = (now, id = 'a') => drawn(now).find((x) => x.id === id)?.lon
 
-receive(1, [fix(0)], 1000, true)
-assert.equal(lon(1000), 0, 'a first frame is drawn where it is')
-receive(2, [fix(10)], 1100, true)
-assert.equal(lon(1100), 0, 'a new frame does not jump')
-assert.equal(lon(1150), 5, 'halfway in time is halfway in space')
-assert.equal(lon(1200), 10, 'the newest position is reached after one gap')
-assert.equal(lon(5000), 10, 'nothing is drawn beyond the newest frame')
+// Frames every 100 ms of real time, with jitter, 1 simulated second apart, an
+// aircraft moving 10 units for each simulated second. The page draws every 16 ms.
+let seq = 0
+let simulated = 0
+let now = 1000
+let nextFrame = now
+let jitter = [0, 30, -20, 45, -35, 10, 60, -40, 25, -10]
+const seen = []
+receive(null, 0, [], now)
+for (let draw = 0; draw < 600; draw += 1) {
+  while (now >= nextFrame) {
+    seq += 1
+    simulated += 1
+    receive(seq, simulated, [fix(simulated * 10)], now)
+    nextFrame += 100 + jitter[seq % jitter.length]
+  }
+  const at = lon(now)
+  if (at !== undefined) {
+    seen.push(at)
+  }
+  now += 16
+}
+const steady = seen.slice(100) // after the pace is measured
+const steps = steady.slice(1).map((value, index) => value - steady[index])
+assert.ok(steps.every((step) => step >= 0), 'the aircraft never goes back')
+const stopped = steps.filter((step) => step === 0).length
+assert.equal(stopped, 0, `the aircraft never stops between frames (${stopped} stops)`)
+const mean = steps.reduce((a, b) => a + b, 0) / steps.length
+assert.ok(Math.abs(mean - 1.6) < 0.2, `it moves at the pace of the frames (${mean})`)
+assert.ok(Math.max(...steps) < mean * 2.5, `and without jumps (${Math.max(...steps)})`)
+const newest = simulated * 10
+const late = newest - steady[steady.length - 1]
+assert.ok(late >= 0, 'nothing is drawn ahead of the newest frame')
+assert.ok(late < 40, `the picture is late by a few frames at most (${late / 10} frames)`)
 
-receive(3, [fix(20)], 1150, true) // an early frame: starts from where it is drawn
-assert.equal(lon(1150), 5)
-assert.equal(lon(1200), 20)
+// The run stops: the aircraft reaches the newest position and stands.
+assert.equal(lon(now + 5000), newest)
 
-receive(3, [fix(20)], 1160, true) // the same frame again (state only): no effect
-assert.equal(lon(1200), 20)
+// An aircraft that takes off appears with its frame; one that landed leaves.
+// (After a silence the pace is measured again, from the next two frames.)
+receive(seq + 1, simulated + 1, [fix(7, 'b')], now + 5100)
+assert.equal(lon(now + 5100, 'b'), undefined)
+assert.equal(lon(now + 5100), newest)
+receive(seq + 2, simulated + 2, [fix(8, 'b')], now + 5200)
+assert.equal(lon(now + 9000, 'b'), 8)
+assert.equal(lon(now + 9000), undefined)
 
-receive(4, [fix(30), fix(7, 'b')], 1300, true)
-assert.equal(lon(1300, 'b'), 7, 'a new aircraft appears on its position')
-receive(5, [fix(8, 'b')], 1400, true)
-assert.equal(lon(1400), undefined, 'an aircraft that left is not drawn')
-
-receive(6, [fix(9, 'b')], 1500, false)
-assert.equal(lon(1500, 'b'), 9, 'a run that is not running does not slide')
-receive(2, [fix(1, 'b')], 1600, true)
-assert.equal(lon(1600, 'b'), 1, 'a frame from the past (a reset) is drawn at once')
-receive(null, [], 1700, false)
-assert.equal(drawn(1700).length, 0, 'no frame, no aircraft')
-console.log('traffic motion: all checks passed')
+// A reset: the frames start again from the new one.
+receive(1, 0.5, [fix(3, 'c')], now + 9100)
+assert.deepEqual(drawn(now + 9100).map((x) => x.id), ['c'])
+receive(null, 0, [], now + 9200)
+assert.equal(drawn(now + 9200).length, 0, 'no frame, no aircraft')
+console.log(
+  `traffic motion: all checks passed (mean step ${mean.toFixed(2)}, largest ${Math.max(...steps).toFixed(2)}, late ${(late / 10).toFixed(1)} frames)`,
+)

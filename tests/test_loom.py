@@ -311,6 +311,7 @@ def test_the_relay_projects_frames_and_sends_the_state(loom: FakeLoom) -> None:
                 "packages",
                 "aircraft",
                 "collisions",
+                "droneports",
             }
         # At rate 4 the relay asks for a frame about every half simulated
         # second: eight decision intervals.

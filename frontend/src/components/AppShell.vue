@@ -203,9 +203,11 @@ const clockNote = computed(() => {
   if (trafficStore.loom !== 'ready') {
     return 'no run'
   }
-  return trafficStore.mode === 'running'
-    ? `${trafficStore.run.rate_asked ?? trafficStore.rate}×`
-    : trafficStore.mode
+  if (trafficStore.mode !== 'running') {
+    return trafficStore.mode
+  }
+  // What the run reaches, which is what the clock shows.
+  return `${(trafficStore.run.rate_reached ?? 0).toFixed(1)}×`
 })
 
 // Future improvement:

@@ -17,7 +17,7 @@ cd frontend && npm ci && npm run build && cd ..
 python examples/droneport_experiment/run_with_loom.py
 ```
 
-Open http://127.0.0.1:8000, choose a rate and press Start.
+Open http://127.0.0.1:8000, choose a pace and press Start.
 
 In containers:
 
@@ -60,11 +60,25 @@ service of Loom ══ stream ══▶ relay (projection) ══ /ws/traffic �
   asks for about eight frames for each real second, whatever the rate.
   When the run is slower than the rate asked, the period follows the rate
   reached, so the frames keep arriving about eight times a second.
-- The page does not draw the frames as they arrive. Each aircraft slides from
-  where it is drawn to its newest position, during the time that separated the
-  last two frames (`frontend/src/core/state/trafficMotion.ts`). Nothing is
-  drawn ahead of the newest frame. Check: `node --experimental-strip-types
+- The page does not draw the frames as they arrive. It keeps the last frames
+  in a short queue and a playhead runs through them about two frames behind
+  the newest one, at the pace the frames themselves show
+  (`frontend/src/core/state/trafficMotion.ts`). The picture is late by about a
+  quarter of a second, and it is continuous. Nothing is drawn ahead of the
+  newest frame. Check: `node --experimental-strip-types
   tools/check_traffic_motion.mjs`.
+- The pace of a run on the page: real time (rate 1), 2, 5 or 10 times real
+  time, or Max. Max asks for rate 1000, more than a machine reaches, so the
+  run goes as fast as the machine simulates it and the page shows the rate
+  reached.
+- The state of the run carries, for each droneport, the aircraft parked with
+  no package assigned, the aircraft based there and the packages waiting. The
+  map writes them over each droneport as `ready/based · waiting`, and a click
+  on a droneport shows them in the inspector. The droneport at place `i` of
+  the scene is `D<i>` for Loom.
+- Icons: a pad with an aircraft for a place; a quadcopter seen from above for
+  an aircraft in flight, full with a package and hollow when it returns empty
+  (decision of 2026-11-21).
 
 ## Configuration
 

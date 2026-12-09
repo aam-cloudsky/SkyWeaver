@@ -41,6 +41,7 @@ RUN_KEYS = (
     "packages",
     "aircraft",
     "collisions",
+    "droneports",
 )
 
 

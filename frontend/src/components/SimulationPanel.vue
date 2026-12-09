@@ -28,15 +28,16 @@
     </div>
 
     <div class="row rate">
-      <span class="label">Rate</span>
+      <span class="label">Pace</span>
       <span class="segmented">
         <button
-          v-for="rate in RATES"
-          :key="rate"
-          :class="{ on: traffic.rate === rate }"
-          @click="traffic.setRate(rate)"
+          v-for="pace in PACES"
+          :key="pace.rate"
+          :class="{ on: traffic.rate === pace.rate }"
+          :title="pace.rate === MAX_RATE ? 'As fast as this machine simulates' : ''"
+          @click="traffic.setRate(pace.rate)"
         >
-          {{ rate }}×
+          {{ pace.label }}
         </button>
       </span>
     </div>
@@ -74,6 +75,7 @@
     <div class="legend">
       <span><i class="loaded" />Aircraft with a package</span>
       <span><i class="returning" />Aircraft returning empty</span>
+      <span><b>2/4 · 3</b>At a droneport: aircraft ready / based there · packages waiting</span>
     </div>
 
   </div>
@@ -82,7 +84,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { RATES, useTrafficStore } from '@/core/state/trafficStore'
+import { MAX_RATE, PACES, useTrafficStore } from '@/core/state/trafficStore'
 
 const traffic = useTrafficStore()
 
@@ -114,6 +116,9 @@ const rateReached = computed(() => {
   }
   const reached = traffic.run.rate_reached ?? 0
   const asked = traffic.run.rate_asked ?? traffic.rate
+  if (asked >= MAX_RATE) {
+    return `${reached.toFixed(1)}× (machine limit)`
+  }
   return `${reached.toFixed(1)}× of ${asked}× asked`
 })
 
@@ -184,9 +189,11 @@ const notice = computed(() => {
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  padding: 7px 10px;
+  padding: 7px 9px;
   cursor: pointer;
   font-weight: 600;
+  white-space: nowrap;
+  font-size: 13px;
 }
 
 .segmented button.on {
@@ -259,6 +266,12 @@ const notice = computed(() => {
 .legend i.loaded {
   background: #fde68a;
   box-shadow: 0 0 6px #fde68a;
+}
+
+.legend b {
+  margin-right: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .legend i.returning {

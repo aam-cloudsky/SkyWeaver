@@ -46,7 +46,7 @@ try {
       return { aircraft: store.aircraft.length, mode: store.mode, time: store.time }
     })
 
-  await page.getByRole('button', { name: '5×' }).click()
+  await page.getByRole('button', { name: '5×', exact: true }).click()
   await page.getByRole('button', { name: 'Start' }).click()
   await page.getByText('Loom: running').waitFor({ timeout: 10000 })
   await page.waitForFunction(

@@ -23,6 +23,14 @@ export type Packages = {
   lost: number
 }
 
+// A droneport in the run: aircraft parked with no package assigned, aircraft
+// based there and not lost, packages waiting for a flight from it.
+export type DroneportCount = {
+  ready: number
+  fleet: number
+  waiting: number
+}
+
 export type RunState = {
   mode?: 'idle' | 'running' | 'paused' | 'closed'
   time?: number
@@ -31,6 +39,7 @@ export type RunState = {
   packages?: Packages
   aircraft?: { active: number; lost: string[] }
   collisions?: number
+  droneports?: Record<string, DroneportCount>
 }
 
 type TrafficMessage = {
@@ -45,7 +54,18 @@ type TrafficMessage = {
   run: RunState
 }
 
-export const RATES = [1, 5, 20, 60]
+// The paces of a run. Real time: one simulated second for each real second.
+// The last one asks for more than any machine reaches, so the run goes as fast
+// as this machine simulates it; the panel shows the rate reached.
+export const MAX_RATE = 1000
+
+export const PACES = [
+  { label: 'Real time', rate: 1 },
+  { label: '2×', rate: 2 },
+  { label: '5×', rate: 5 },
+  { label: '10×', rate: 10 },
+  { label: 'Max', rate: MAX_RATE },
+]
 
 let socket: WebSocket | null = null
 
@@ -59,8 +79,9 @@ export const useTrafficStore = defineStore('traffic', {
     time: 0,
     aircraft: [] as Aircraft[],
     run: {} as RunState,
-    rate: 5,
+    rate: 1,
     selected: null as string | null,
+    selectedDroneport: null as { name: string; lon: number; lat: number } | null,
     busy: false,
     error: '',
   }),
@@ -129,12 +150,7 @@ export const useTrafficStore = defineStore('traffic', {
       }
       this.aircraft = message.aircraft
       this.run = message.run ?? {}
-      receive(
-        message.seq,
-        message.aircraft,
-        performance.now(),
-        this.run.mode === 'running',
-      )
+      receive(message.seq, message.time, message.aircraft, performance.now())
       if (this.run.mode === 'idle') {
         this.time = 0
       }
@@ -158,6 +174,7 @@ export const useTrafficStore = defineStore('traffic', {
         this.run = answer.run ?? {}
         if (kind === 'reset') {
           this.selected = null
+          this.selectedDroneport = null
         }
       } catch {
         this.error = 'The backend did not answer'

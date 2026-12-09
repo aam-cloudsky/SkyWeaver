@@ -67,6 +67,7 @@ class FakeLoom:
             },
             "aircraft": {"active": 0, "lost": []},
             "collisions": 0,
+            "droneports": {"D0": {"ready": 1, "fleet": 1, "waiting": 0}},
         }
 
     def _build(self) -> FastAPI:

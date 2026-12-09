@@ -1,10 +1,12 @@
-// The motion of the aircraft between two frames of Loom.
+// The motion of the aircraft between the frames of Loom.
 //
-// Loom sends positions a few times a second. Drawn as they arrive, the
-// aircraft jump. Here each aircraft slides from where it is drawn to its
-// newest position, during the time that separated the last two frames.
-// Nothing is drawn ahead of the newest frame: no position is invented beyond
-// what Loom computed.
+// Loom sends positions a few times a second, each with its simulated time.
+// Drawn as they arrive, the aircraft jump; drawn from one frame to the next as
+// fast as possible, they move and stop. Here the frames are kept in a short
+// queue and a playhead runs through them a little behind the newest one, at
+// the pace the frames themselves show. The picture is late by about two
+// frames, and it is continuous. Nothing is drawn ahead of the newest frame: no
+// position is invented beyond what Loom computed.
 
 export type Fix = {
   id: string
@@ -13,70 +15,112 @@ export type Fix = {
   state: 'loaded' | 'returning'
 }
 
-type Track = { from: Fix; to: Fix }
+type Frame = { time: number; at: number; fixes: Map<string, Fix> }
 
-const SHORTEST_SPAN = 40 // ms
-const LONGEST_SPAN = 2000 // ms: a longer silence is a stop, not a motion
+const KEPT = 8 // frames
+const BEHIND = 2 // the playhead aims at this many frame periods behind the newest
+const SILENCE = 3000 // ms without a frame: the pace is measured again
 
-let tracks = new Map<string, Track>()
+let frames: Frame[] = []
 let lastSeq: number | null = null
-let arrived = 0
-let span = 0
+let playhead = 0 // simulated seconds
+let pace = 0 // simulated seconds for each real millisecond
+let period = 0 // simulated seconds between the last two frames
+let lastDraw = 0 // ms
 
-const along = (track: Track, share: number): Fix => ({
-  ...track.to,
-  lon: track.from.lon + (track.to.lon - track.from.lon) * share,
-  lat: track.from.lat + (track.to.lat - track.from.lat) * share,
-})
-
-const share = (now: number): number =>
-  span <= 0 ? 1 : Math.min(1, Math.max(0, (now - arrived) / span))
-
-// The aircraft as they are drawn at the instant `now` (ms).
-export function drawn(now: number): Fix[] {
-  const at = share(now)
-  return Array.from(tracks.values(), (track) => along(track, at))
+function clear(): void {
+  frames = []
+  lastSeq = null
+  playhead = 0
+  pace = 0
+  period = 0
+  lastDraw = 0
 }
 
 // A message of the relay. `seq` is null when there is no frame, and repeats
-// when only the state of the run changed. `moving` is false when the run is
-// not running: the aircraft then stand on their newest position.
+// when only the state of the run changed. `time` is the simulated time of the
+// frame, `now` the real time of its arrival (ms).
 export function receive(
   seq: number | null,
+  time: number,
   aircraft: Fix[],
   now: number,
-  moving: boolean,
 ): void {
   if (seq === null) {
-    tracks = new Map()
-    lastSeq = null
-    span = 0
+    clear()
     return
   }
   if (seq === lastSeq) {
-    if (!moving) {
-      settle()
-    }
     return
   }
-  const follows = lastSeq !== null && seq > lastSeq && moving
-  const at = share(now)
-  const next = new Map<string, Track>()
-  for (const fix of aircraft) {
-    const before = follows ? tracks.get(fix.id) : undefined
-    next.set(fix.id, { from: before ? along(before, at) : fix, to: fix })
+  const newest = frames[frames.length - 1]
+  if (newest && (seq < (lastSeq ?? seq) || time <= newest.time)) {
+    clear() // a reset: the frames start again
   }
-  span = follows
-    ? Math.min(LONGEST_SPAN, Math.max(SHORTEST_SPAN, now - arrived))
-    : 0
-  tracks = next
-  arrived = now
+  const before = frames[frames.length - 1]
+  if (before) {
+    const real = now - before.at
+    const simulated = time - before.time
+    if (real > 0 && real < SILENCE) {
+      const measured = simulated / real
+      pace = pace > 0 ? pace * 0.7 + measured * 0.3 : measured
+      period = simulated
+    } else {
+      // After a pause the run resumes: draw from the frame before the silence.
+      playhead = before.time
+      pace = 0
+    }
+  } else {
+    playhead = time
+  }
+  frames.push({ time, at: now, fixes: new Map(aircraft.map((fix) => [fix.id, fix])) })
+  if (frames.length > KEPT) {
+    frames.shift()
+  }
   lastSeq = seq
 }
 
-function settle(): void {
-  for (const track of tracks.values()) {
-    track.from = track.to
+function advance(now: number): void {
+  const elapsed = lastDraw > 0 ? Math.max(0, now - lastDraw) : 0
+  lastDraw = now
+  const newest = frames[frames.length - 1]
+  if (!newest || pace <= 0 || period <= 0) {
+    return
   }
-  span = 0
+  // Faster when too far behind the newest frame, slower when too close: the
+  // playhead never waits for a frame and never falls far behind.
+  const behind = (newest.time - playhead) / period
+  const correction = Math.min(2, Math.max(0.25, 1 + 0.5 * (behind - BEHIND)))
+  playhead += elapsed * pace * correction
+  playhead = Math.min(newest.time, Math.max(frames[0].time, playhead))
+}
+
+// The aircraft as they are drawn at the instant `now` (ms).
+export function drawn(now: number): Fix[] {
+  advance(now)
+  if (frames.length === 0) {
+    return []
+  }
+  let index = frames.length - 1
+  while (index > 0 && frames[index - 1].time > playhead) {
+    index -= 1
+  }
+  const to = frames[index]
+  const from = index > 0 ? frames[index - 1] : to
+  if (playhead >= to.time || from === to) {
+    return Array.from(to.fixes.values())
+  }
+  const share = Math.max(0, (playhead - from.time) / (to.time - from.time))
+  // An aircraft is drawn while it is in the frame behind the playhead: one
+  // that took off appears with the next frame, one that landed stays until it.
+  return Array.from(from.fixes.values(), (fix) => {
+    const next = to.fixes.get(fix.id)
+    return next
+      ? {
+          ...fix,
+          lon: fix.lon + (next.lon - fix.lon) * share,
+          lat: fix.lat + (next.lat - fix.lat) * share,
+        }
+      : fix
+  })
 }
