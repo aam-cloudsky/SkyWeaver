@@ -44,10 +44,21 @@ RUN_KEYS = (
 )
 
 
-def frame_period(rate: float) -> float:
-    """Simulated seconds between frames so that they arrive about 8 times a second."""
+def frame_period(asked: float, reached: float = 0.0) -> float:
+    """Simulated seconds between frames so that they arrive about 8 times a second.
 
-    return max(SHORTEST_PERIOD, rate / FRAMES_PER_SECOND) if rate > 0.0 else 1.0
+    The run may be slower than the rate asked. The period then follows the rate
+    reached: with the rate asked alone, a run asked at 20 and running at 2 would
+    send a frame every 1.25 real seconds. The period is a whole number of
+    decision intervals, so that a small change of the rate reached does not
+    change it.
+    """
+
+    if asked <= 0.0:
+        return 1.0
+    rate = min(asked, reached) if reached > 0.0 else asked
+    intervals = max(1, round(rate / FRAMES_PER_SECOND / SHORTEST_PERIOD))
+    return intervals * SHORTEST_PERIOD
 
 
 class LoomRelay:
@@ -166,7 +177,8 @@ class LoomRelay:
                                 session.url, session.session
                             )
                             wanted = frame_period(
-                                float(state.get("rate_asked") or 0.0)
+                                float(state.get("rate_asked") or 0.0),
+                                float(state.get("rate_reached") or 0.0),
                             )
                             if abs(wanted - period) > 1e-9:
                                 await stream.send(

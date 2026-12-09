@@ -312,8 +312,9 @@ def test_the_relay_projects_frames_and_sends_the_state(loom: FakeLoom) -> None:
                 "aircraft",
                 "collisions",
             }
-        # At rate 4 the relay asks for a frame every half simulated second.
-        assert wait_for(lambda: 0.5 in loom.periods)
+        # At rate 4 the relay asks for a frame about every half simulated
+        # second: eight decision intervals.
+        assert wait_for(lambda: any(abs(p - 8 / 15) < 1e-9 for p in loom.periods))
 
 
 def test_a_new_session_replaces_the_stream(loom: FakeLoom) -> None:
@@ -404,3 +405,20 @@ def test_with_the_real_service_of_loom(monkeypatch: pytest.MonkeyPatch) -> None:
             while time.monotonic() < deadline and not any("D17" in i for i in flying):
                 flying |= {a["id"] for a in traffic.receive_json()["aircraft"]}
             assert any("D17" in identifier for identifier in flying), sorted(flying)
+
+
+def test_the_frame_period_follows_the_rate_reached_when_the_run_is_slower() -> None:
+    from skyweaver.api.loom_relay import SHORTEST_PERIOD, frame_period
+
+    # Rate reached equal to the rate asked: eight frames for each real second.
+    assert frame_period(20.0, 20.0) == pytest.approx(2.5, abs=SHORTEST_PERIOD)
+    # A run asked at 20 that reaches 2: the frames follow the rate reached.
+    slow = frame_period(20.0, 2.0)
+    assert slow == pytest.approx(0.25, abs=SHORTEST_PERIOD)
+    assert slow / 2.0 < 0.2  # real seconds between two frames
+    # No rate reached yet: the rate asked decides.
+    assert frame_period(5.0) == frame_period(5.0, 0.0)
+    # Never closer than one decision interval, and a whole number of them.
+    assert frame_period(1.0, 0.1) == SHORTEST_PERIOD
+    assert frame_period(20.0, 2.03) == frame_period(20.0, 1.97)
+    assert frame_period(0.0) == 1.0

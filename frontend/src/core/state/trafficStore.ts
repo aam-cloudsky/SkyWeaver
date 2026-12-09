@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 
 import { API_BASE, WS_BASE } from '@/core/services/endpoints'
+import { receive } from '@/core/state/trafficMotion'
 
 // The traffic of the service of Loom, relayed by the backend on /ws/traffic:
 // the latest frame of the aircraft and the state of the run.
@@ -128,6 +129,12 @@ export const useTrafficStore = defineStore('traffic', {
       }
       this.aircraft = message.aircraft
       this.run = message.run ?? {}
+      receive(
+        message.seq,
+        message.aircraft,
+        performance.now(),
+        this.run.mode === 'running',
+      )
       if (this.run.mode === 'idle') {
         this.time = 0
       }

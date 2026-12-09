@@ -58,6 +58,13 @@ service of Loom ══ stream ══▶ relay (projection) ══ /ws/traffic �
   and keeps the latest message. Each browser receives the latest message on
   `/ws/traffic`; a slow browser loses messages and delays nobody. The relay
   asks for about eight frames for each real second, whatever the rate.
+  When the run is slower than the rate asked, the period follows the rate
+  reached, so the frames keep arriving about eight times a second.
+- The page does not draw the frames as they arrive. Each aircraft slides from
+  where it is drawn to its newest position, during the time that separated the
+  last two frames (`frontend/src/core/state/trafficMotion.ts`). Nothing is
+  drawn ahead of the newest frame. Check: `node --experimental-strip-types
+  tools/check_traffic_motion.mjs`.
 
 ## Configuration
 

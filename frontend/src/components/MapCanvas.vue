@@ -23,6 +23,7 @@ import { useOperationalStore } from '@/core/state/operationalStore'
 import { useRuntimeStore } from '@/core/state/runtimeStore'
 import { useTrafficStore } from '@/core/state/trafficStore'
 import type { Aircraft } from '@/core/state/trafficStore'
+import { drawn } from '@/core/state/trafficMotion'
 import { API_BASE } from '@/core/services/endpoints'
 
 const operationalStore =
@@ -322,7 +323,7 @@ onMounted(() => {
 
     const aircraft: Aircraft[] =
       layerVisibility.aircraft
-        ? trafficStore.aircraft
+        ? drawn(performance.now())
         : []
 
     const operationalRangePolygons =
