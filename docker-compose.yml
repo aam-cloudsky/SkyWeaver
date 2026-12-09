@@ -1,0 +1,27 @@
+# SkyWeaver and the service of Loom, with one command:
+#
+#   docker compose up --build
+#
+# Then open http://127.0.0.1:8000. Only SkyWeaver is published; it reaches the
+# service of Loom by its name inside the network of the containers.
+#
+# LOOM_CONTEXT is where the Dockerfile of Loom is: a checkout next to this
+# repository by default, or a repository address such as
+# https://github.com/aam-cloudsky/loom.git#main once the service is merged.
+services:
+  loom:
+    build:
+      context: ${LOOM_CONTEXT:-../Loom}
+    expose:
+      - "8100"
+
+  skyweaver:
+    build:
+      context: .
+    environment:
+      SKYWEAVER_LOOM_URL: http://loom:8100
+    ports:
+      - "8000:8000"
+    depends_on:
+      loom:
+        condition: service_healthy

@@ -5,7 +5,7 @@ The bugs found while moving SkyWeaver's core to Reed (issue 6), with their statu
 | # | Bug | Area | Status |
 | --- | --- | --- | --- |
 | B1 | No scene reaches the WebSocket after an intent | backend, API | fixed |
-| B2 | The frontend shows "Offline" without `frontend/.env` | frontend | open (workaround) |
+| B2 | The frontend shows "Offline" without `frontend/.env` | frontend | fixed for the served page; open in development |
 | B3 | The "Vertiport" option of the add menu does nothing | frontend | open |
 | B4 | The frontend cannot remove a droneport or toggle a restriction | frontend | open |
 | B5 | A rejected intent answers `200 {"status": "ok"}` | API | open |
@@ -25,6 +25,8 @@ The bugs found while moving SkyWeaver's core to Reed (issue 6), with their statu
 ## Open
 
 ### B2. The frontend shows "Offline" without `frontend/.env`
+
+**Update.** The frontend now falls back to the address of the page when its environment gives no address (`frontend/src/core/services/endpoints.ts`). The page built with `npm run build` and served by the backend (`SKYWEAVER_STATIC_DIR`, the container, `run_with_loom.py`) needs no `.env`. In development (`npm run dev`) the page and the backend have different addresses, so `frontend/.env` is still needed there.
 
 **Symptom.** The map loads with no layers and the status badge says "Offline". The backend log shows no request from the browser.
 
