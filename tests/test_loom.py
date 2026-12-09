@@ -388,3 +388,19 @@ def test_with_the_real_service_of_loom(monkeypatch: pytest.MonkeyPatch) -> None:
             assert message["run"]["packages"]["released"] > 0
         assert client.post("/simulation/pause").json()["run"]["mode"] == "paused"
         assert client.post("/simulation/reset").json()["run"]["time"] == 0.0
+
+        # A droneport added by latitude and longitude changes the network, and
+        # the next run flies it: the new droneport is D17.
+        before = client.get("/simulation").json()["session"]
+        added = client.post("/intent/add-vertiport", json=harness.VERTIPORT_POINT)
+        assert added.status_code == 200
+        state = client.get("/simulation").json()
+        assert state["loom"] == "ready" and state["corridors"] == 17
+        assert state["session"] != before
+        with client.websocket_connect("/ws/traffic") as traffic:
+            assert client.post("/simulation/start", json={"rate": 5.0}).status_code == 200
+            deadline = time.monotonic() + 20.0
+            flying: set[str] = set()
+            while time.monotonic() < deadline and not any("D17" in i for i in flying):
+                flying |= {a["id"] for a in traffic.receive_json()["aircraft"]}
+            assert any("D17" in identifier for identifier in flying), sorted(flying)
