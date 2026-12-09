@@ -33,7 +33,7 @@ Current state:
 
 - The backend pipeline (YAML loading, source ingestion, domain projection, hex-grid discretization, restriction handling, backbone routing) is implemented as a Reed flow and reproduces the scenes of the SIGE 2026 version (`tests/test_reference_scenes.py`).
 - The frontend renders the synchronized geospatial scene (heliports, droneports, restrictions, corridors).
-- Adding a droneport from the map is exposed; removing droneports and toggling restrictions are available through the API only. After an intent the map updates only on reload (known defect B1).
+- Adding a droneport from the map is exposed; removing droneports and toggling restrictions are available through the API only. The map applies updated scenes received over the WebSocket.
 - Every known bug, open or fixed, is listed with the steps to reproduce it in `documentation/known_bugs.md`.
 
 ---
@@ -123,7 +123,7 @@ The state of the session can be read without changing it: `GET /reed/nodes` retu
 | `start_local_server`, `stop_local_server`, `local_server_log` | Start a backend on this machine (`examples/droneport_experiment/run_server.py`), stop it, read its log |
 | `health`, `get_scene` | Whether the backend answers; the scene, as layer counts or in full |
 | `add_vertiport`, `remove_vertiport`, `toggle_restriction` | The three intents, at a WGS84 point; each returns the scene after it |
-| `wait_next_scene` | Listen on the WebSocket, optionally send one intent, count the scenes that arrive (bug B1: none after an intent) |
+| `wait_next_scene` | Listen on the WebSocket, optionally send one intent, count the updates separately from the initial scene |
 | `node_states`, `recent_trace` | The Reed session, read only |
 
 Install the extra and register the server (stdio) in Claude Code:

@@ -1,4 +1,6 @@
 import asyncio
+import logging
+from concurrent.futures import Future
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
@@ -22,6 +24,7 @@ from skyweaver.application.runtime.materialization.scene_materializer import (
 )
 
 PACKAGE_NAME = "skyweaver"
+logger = logging.getLogger(__name__)
 
 
 class ToggleRestrictionPayload(BaseModel):
@@ -75,34 +78,45 @@ class SkyWeaverBackend:
 
         self._scene: dict = {"layers": []}
 
-        self._connections: set[WebSocket] = set()
+        self._published_scene = self._scene
+        self._connections: set[asyncio.Queue[dict]] = set()
 
-    def _on_scene_update(
-        self,
-        scene: SceneSnapshot,
-    ) -> None:
+    def _on_scene_update(self, _scene: SceneSnapshot) -> None:
+        # Reed calls this on the thread that dispatched the intent.
+        payload = self._context.get_transport_scene()
+        self._scene = payload
+        publication = asyncio.run_coroutine_threadsafe(
+            self._publish_scene(payload), self._event_loop
+        )
+        publication.add_done_callback(self._report_publication_failure)
 
-        self._scene = self._context.get_transport_scene()
+    async def _publish_scene(self, scene: dict) -> None:
+        # Keep the initial scene and all subscriber queues on the server loop.
+        self._published_scene = scene
+        for queue in self._connections:
+            queue.put_nowait(scene)
 
-        for websocket in self._connections:
-            try:
-                asyncio.create_task(websocket.send_json(self._scene))
-            except Exception:
-                pass
+    @staticmethod
+    def _report_publication_failure(publication: Future[None]) -> None:
+        if publication.cancelled():
+            return
+        error = publication.exception()
+        if error is not None:
+            logger.error("Could not publish the SkyWeaver scene", exc_info=error)
 
     def create_app(self, context):
-
         self._context = context
-        self._scene = context.get_transport_scene()
-
-        context.subscribe_scene(self._on_scene_update)
 
         @asynccontextmanager
         async def lifespan(app: FastAPI):
-            # The context owns a Reed session (and its threads): close it
-            # when the application shuts down.
-            yield
-            context.close()
+            self._event_loop = asyncio.get_running_loop()
+            self._scene = self._published_scene = context.get_transport_scene()
+            try:
+                context.subscribe_scene(self._on_scene_update)
+                yield
+            finally:
+                # Closing also removes the subscriber and joins Reed's threads.
+                await asyncio.to_thread(context.close)
 
         app = FastAPI(
             title=PACKAGE_NAME,
@@ -142,14 +156,23 @@ class SkyWeaverBackend:
         @app.websocket("/ws")
         async def websocket_endpoint(websocket: WebSocket):
             await websocket.accept()
-            self._connections.add(websocket)
-            await websocket.send_json(self._scene)
-            try:
+            scenes: asyncio.Queue[dict] = asyncio.Queue()
+            scenes.put_nowait(self._published_scene)
+            self._connections.add(scenes)
+
+            async def send_scenes() -> None:
                 while True:
-                    # keep websocket alive
-                    await websocket.receive_text()
-            except WebSocketDisconnect:
-                self._connections.discard(websocket)
+                    await websocket.send_json(await scenes.get())
+
+            try:
+                async with asyncio.TaskGroup() as tasks:
+                    tasks.create_task(send_scenes())
+                    while True:
+                        await websocket.receive_text()
+            except* WebSocketDisconnect:
+                pass
+            finally:
+                self._connections.discard(scenes)
 
         @app.post("/intent/add-vertiport")
         def add_vertiport(payload: AddVertiportPayload):

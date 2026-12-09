@@ -26,20 +26,8 @@ def test_scene_matches_reference(scenes: dict[str, Any], step: str) -> None:
     assert actual == expected, f"{step}: scene differs from tests/reference/{step}.json"
 
 
-def test_websocket_known_defect_no_scene_after_intent() -> None:
-    """KNOWN DEFECT, recorded on purpose; this test describes it, it does not endorse it.
-
-    The intent endpoints are synchronous, so they run in a worker thread with
-    no event loop, and `SkyWeaverBackend._on_scene_update` calls
-    `asyncio.create_task` there; the error is swallowed. A WebSocket client
-    therefore receives the startup scene and nothing after an intent, and the
-    map updates only after a reconnection. The issue that fixes the defect
-    inverts the second assertion (one scene after the intent, equal to
-    `01_add_vertiport.json`).
-    """
-
-    record = harness.read_reference(harness.WEBSOCKET_RECORD.removesuffix(".json"))
-    assert record["known_defect"] == harness.WEBSOCKET_DEFECT
+def test_websocket_sends_one_reference_scene_after_intent() -> None:
     observed = harness.observe_websocket_after_intent()
+
     assert observed["initial"] == harness.read_reference("00_startup")
-    assert observed["messages_after_intent"] == record["messages_after_intent"] == 0
+    assert observed["updates"] == [harness.read_reference("01_add_vertiport")]

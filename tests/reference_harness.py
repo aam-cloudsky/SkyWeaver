@@ -122,27 +122,6 @@ def write_reference(scenes: dict[str, Any], directory: Path = REFERENCE_DIR) -> 
     )
 
 
-WEBSOCKET_RECORD = "websocket_known_defect.json"
-WEBSOCKET_DEFECT = (
-    "KNOWN DEFECT: the intent endpoints run in a worker thread with no event "
-    "loop, so SkyWeaverBackend._on_scene_update fails in asyncio.create_task and "
-    "no scene reaches the WebSocket after an intent. The issue that fixes it "
-    "inverts this record and test_websocket_known_defect_no_scene_after_intent."
-)
-
-
-def write_websocket_record(
-    observed: dict[str, Any], startup: Any, directory: Path = REFERENCE_DIR
-) -> None:
-    record = {
-        "known_defect": WEBSOCKET_DEFECT,
-        "initial_scene_equals_00_startup": observed["initial"] == startup,
-        "intent": {"endpoint": "/intent/add-vertiport", "payload": VERTIPORT_POINT},
-        "messages_after_intent": observed["messages_after_intent"],
-    }
-    (directory / WEBSOCKET_RECORD).write_text(dumps(record))
-
-
 def read_reference(name: str, directory: Path = REFERENCE_DIR) -> Any:
     return json.loads((directory / f"{name}.json").read_text())
 
@@ -154,7 +133,7 @@ def layer_summary(scene: dict[str, Any]) -> list[tuple[str, int]]:
 
 
 # ---------------------------------------------------------------------------
-# WebSocket: known defect
+# Live server for transport tests
 # ---------------------------------------------------------------------------
 
 
@@ -194,8 +173,8 @@ def served(app: Any | None = None) -> Iterator[str]:
 def observe_websocket_after_intent(wait_seconds: float = 3.0) -> dict[str, Any]:
     """Serve the app on a real port; report what a WebSocket client receives.
 
-    Returns the canonical scene received on connection and the number of
-    messages received during `wait_seconds` after an add-vertiport intent.
+    Returns the canonical initial scene and the canonical updates received
+    after an add-vertiport intent.
     """
 
     import asyncio
@@ -205,20 +184,21 @@ def observe_websocket_after_intent(wait_seconds: float = 3.0) -> dict[str, Any]:
 
     async def client(host: str) -> dict[str, Any]:
         async with websockets.connect(f"ws://{host}/ws", max_size=None) as websocket:
-            initial = canonical(json.loads(await websocket.recv()))
+            initial = canonical(json.loads(await asyncio.wait_for(websocket.recv(), wait_seconds)))
             async with httpx.AsyncClient() as http:
                 response = await http.post(
                     f"http://{host}/intent/add-vertiport", json=VERTIPORT_POINT
                 )
                 response.raise_for_status()
-            received = 0
+            received = []
+            deadline = asyncio.get_running_loop().time() + wait_seconds
             try:
-                while True:
-                    await asyncio.wait_for(websocket.recv(), timeout=wait_seconds)
-                    received += 1
-            except asyncio.TimeoutError:
+                async with asyncio.timeout_at(deadline):
+                    while True:
+                        received.append(canonical(json.loads(await websocket.recv())))
+            except TimeoutError:
                 pass
-        return {"initial": initial, "messages_after_intent": received}
+        return {"initial": initial, "updates": received}
 
     with served() as host:
         return asyncio.run(client(host))

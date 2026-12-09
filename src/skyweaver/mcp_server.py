@@ -15,9 +15,7 @@ Run it over stdio (the transport of Claude Code and the Claude desktop app)::
 
     skyweaver-mcp
 
-Known defect B1 (documentation/known_bugs.md): after an intent no scene
-reaches the WebSocket. ``wait_next_scene`` shows it from the side of a client;
-this module does not work around it.
+``wait_next_scene`` reports the initial scene and the updates separately.
 """
 
 from __future__ import annotations
@@ -49,8 +47,7 @@ INSTRUCTIONS = (
     "Janeiro. Start a backend with start_local_server (or point SKYWEAVER_URL at one), "
     "read the scene with get_scene, change it with add_vertiport, remove_vertiport and "
     "toggle_restriction (WGS84 latitude and longitude), and observe the Reed session "
-    "with node_states and recent_trace. Known defect B1: after an intent no scene "
-    "reaches the WebSocket; GET /scene is up to date."
+    "with node_states and recent_trace. Use wait_next_scene to observe scene updates."
 )
 
 
@@ -227,8 +224,8 @@ def build_server(base_url: str | None = None) -> MCPServer:
         """Listen on the WebSocket as the dashboard does, optionally send one intent, and report the scenes that arrive.
 
         The first message is the current scene, sent on connection. Then, if an
-        intent is given, it is sent over HTTP, and every scene pushed within
-        timeout_seconds is counted. Known defect B1: none arrives after an intent.
+        intent is given, it is sent over HTTP. Updates are counted until
+        timeout_seconds elapse without another message.
         """
 
         if intent is not None and (latitude is None or longitude is None):
