@@ -9,6 +9,8 @@ from skyweaver.application.runtime.materialization.scene_materializer import (
     SceneSnapshot,
 )
 from skyweaver.flow import NODES, push_and_wait, start_session
+from skyweaver.model.loom import LoomSession, RunCommand, RunState
+from skyweaver.units.domain.frame.domain import Domain
 
 
 class ApplicationRuntime:
@@ -53,11 +55,15 @@ class ApplicationRuntime:
         self._lock = threading.Lock()
         self._materializer = SceneMaterializer()
         self._callbacks: list[Callable[[SceneSnapshot], None]] = []
+        self._loom_callbacks: list[Callable[[LoomSession], None]] = []
+        self._commands = 0
 
         with self._lock:
             self._session: Session = start_session(Path(config_path))
             self._closed = False
-            self._scene: SceneSnapshot = self._session.snapshot()[SceneSnapshot]
+            snapshot = self._session.snapshot()
+            self._scene: SceneSnapshot = snapshot[SceneSnapshot]
+            self._loom: LoomSession = snapshot[LoomSession]
 
     # ======================================================
     # Public API
@@ -141,13 +147,73 @@ class ApplicationRuntime:
             self._session.feed(value)
             push_and_wait(self._session)
 
-            scene = self._session.snapshot()[SceneSnapshot]
+            snapshot = self._session.snapshot()
+            scene = snapshot[SceneSnapshot]
             if scene is not self._scene:
                 self._scene = scene
                 for callback in list(self._callbacks):
                     callback(scene)
+            self._notify_loom(snapshot[LoomSession])
 
             return True
+
+    # ======================================================
+    # The service of Loom (the remote control of the flow)
+    # ======================================================
+
+    def _notify_loom(self, loom: LoomSession) -> None:
+        if loom is not self._loom:
+            self._loom = loom
+            for callback in list(self._loom_callbacks):
+                callback(loom)
+
+    def configuration(self):
+        """The configuration of the session (read only)."""
+
+        from skyweaver.model.configuration import Configuration
+
+        with self._lock:
+            return self._session.snapshot()[Configuration]
+
+    def loom_session(self) -> LoomSession:
+        """The session of Loom that holds the present corridors."""
+
+        return self._loom
+
+    def subscribe_loom(self, callback: Callable[[LoomSession], None]) -> None:
+        """Call `callback` now and each time the session of Loom changes."""
+
+        self._loom_callbacks.append(callback)
+        callback(self._loom)
+
+    def run_command(self, kind: str, rate: float) -> RunState:
+        """Send one command of a run through the flow and return its answer."""
+
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("the runtime is closed")
+            self._commands += 1
+            self._session.feed(
+                RunCommand(kind=kind, rate=rate, number=self._commands)  # type: ignore[arg-type]
+            )
+            push_and_wait(self._session)
+            return self._session.snapshot()[RunState]
+
+    def local_frame_to_wgs84(self) -> Callable[[float, float], tuple[float, float]]:
+        """A function from a point of the local frame (m) to (longitude, latitude)."""
+
+        from pyproj import Transformer
+
+        with self._lock:
+            domain: Domain = self._session.snapshot()[Domain]
+        center = domain.center
+        transformer = Transformer.from_crs(domain.crs, "EPSG:4326", always_xy=True)
+
+        def to_wgs84(x: float, y: float) -> tuple[float, float]:
+            longitude, latitude = transformer.transform(x + center.x, y + center.y)
+            return float(longitude), float(latitude)
+
+        return to_wgs84
 
     def subscribe(
         self,
@@ -166,9 +232,26 @@ class ApplicationRuntime:
                 return
             self._closed = True
             self._callbacks.clear()
+            self._loom_callbacks.clear()
+            self._close_loom_session()
             close = getattr(self._session, "close", None)  # Reed 2 sessions have none
             if close is not None:
                 close()
+
+    def _close_loom_session(self) -> None:
+        """Leave no session open in the service of Loom. A failure changes nothing."""
+
+        loom = self._loom
+        if loom.status != "ready":
+            return
+        import httpx
+
+        try:
+            httpx.delete(
+                f"{loom.url}/sessions/{loom.session}", timeout=3.0, trust_env=False
+            )
+        except httpx.HTTPError:
+            pass
 
     def __enter__(self) -> "ApplicationRuntime":
         return self

@@ -41,13 +41,23 @@ def test_scene_shape(client: TestClient) -> None:
     assert response.status_code == 200
     scene = response.json()
     assert list(scene) == ["layers"]
-    assert [layer["id"] for layer in scene["layers"]] == ["heliports", "vertiports", "routes"]
+    assert [layer["id"] for layer in scene["layers"]] == [
+        "heliports",
+        "vertiports",
+        "routes",
+        "corridors",
+    ]
     for layer in scene["layers"]:
         assert set(layer) == {"id", "geometry_type", "crs", "geojson"}
         assert layer["crs"] == "EPSG:4326"
         assert layer["geojson"]["type"] == "FeatureCollection"
     kinds = {layer["id"]: layer["geometry_type"] for layer in scene["layers"]}
-    assert kinds == {"heliports": "Point", "vertiports": "Point", "routes": "LineString"}
+    assert kinds == {
+        "heliports": "Point",
+        "vertiports": "Point",
+        "routes": "LineString",
+        "corridors": "LineString",
+    }
 
 
 @pytest.mark.parametrize("endpoint", INTENTS)

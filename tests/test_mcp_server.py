@@ -65,8 +65,12 @@ def test_the_proving_sequence_through_the_tools() -> None:
                 assert harness.canonical(full["scene"]) == harness.read_reference("01_add_vertiport")
 
                 nodes = (await call(client, "node_states"))["nodes"]
-                assert len(nodes) == 13
-                assert all(node["state"] == "returned" and node["error"] is None for node in nodes)
+                assert len(nodes) == 16
+                assert all(node["error"] is None for node in nodes)
+                # The node of the commands of a run waits for its first command.
+                assert {n["node"] for n in nodes if n["state"] != "returned"} == {
+                    "command_loom_run"
+                }
 
                 events = (await call(client, "recent_trace", limit=30))["events"]
                 assert {"submitted", "quiescent"} <= {event["event"] for event in events}

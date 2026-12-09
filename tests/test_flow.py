@@ -82,9 +82,15 @@ def test_reference_sequence_through_the_session() -> None:
 
 
 def test_startup_fires_every_node_once() -> None:
+    """Every node fires once, except the one that waits for a command of a run."""
+
     session = start_session(harness.CONFIG_PATH)
     assert firings(session, set()) == Counter(
-        {function.__name__: 1 for function, _ in NODES}
+        {
+            function.__name__: 1
+            for function, _ in NODES
+            if function.__name__ != "command_loom_run"
+        }
     )
     close(session)
 
@@ -95,12 +101,25 @@ def test_startup_fires_every_node_once() -> None:
         (
             "/intent/add-vertiport",
             harness.VERTIPORT_POINT,
-            {"apply_vertiport_edits", "compute_routes", "materialize_scene"},
+            {
+                "apply_vertiport_edits",
+                "compute_routes",
+                "straighten_corridors",
+                "materialize_scene",
+                "open_loom_session",
+            },
         ),
         (
             "/intent/toggle-restriction",
             harness.RESTRICTION_POINT,
-            {"restrict_cells", "build_airspace_graph", "compute_routes", "materialize_scene"},
+            {
+                "restrict_cells",
+                "build_airspace_graph",
+                "compute_routes",
+                "straighten_corridors",
+                "materialize_scene",
+                "open_loom_session",
+            },
         ),
     ],
 )
@@ -111,7 +130,9 @@ def test_each_intent_fires_routes_and_scene_once(endpoint, payload, expected) ->
     fired = firings(session, before)
     assert set(fired) == expected
     assert fired["compute_routes"] == 1
+    assert fired["straighten_corridors"] == 1
     assert fired["materialize_scene"] == 1
+    assert fired["open_loom_session"] == 1
     close(session)
 
 

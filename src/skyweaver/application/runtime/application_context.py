@@ -10,6 +10,7 @@ from skyweaver.application.runtime.application_runtime import (
 from skyweaver.application.runtime.materialization.scene_materializer import (
     SceneSnapshot,
 )
+from skyweaver.model.loom import LoomSession, RunState
 
 
 @dataclass
@@ -89,6 +90,30 @@ class ApplicationContext:
             raise RuntimeError("Dispatcher was not configured")
 
         self.dispatcher.dispatch(intent)
+
+    # ======================================================
+    # The service of Loom
+    # ======================================================
+
+    def configuration(self):
+
+        return self.runtime.configuration()
+
+    def loom_session(self) -> LoomSession:
+
+        return self.runtime.loom_session()
+
+    def subscribe_loom(self, callback: Callable[[LoomSession], None]) -> None:
+
+        self.runtime.subscribe_loom(callback)
+
+    def run_command(self, kind: str, rate: float) -> RunState:
+
+        return self.runtime.run_command(kind, rate)
+
+    def local_frame_to_wgs84(self) -> Callable[[float, float], tuple[float, float]]:
+
+        return self.runtime.local_frame_to_wgs84()
 
     # ======================================================
     # Life Cycle
