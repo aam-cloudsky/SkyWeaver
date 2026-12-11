@@ -13,24 +13,10 @@ dependencies = [
     "numpy (>=2.3.1,<3.0.0)",
     "geopandas (>=1.1.1,<2.0.0)",
     "shapely (>=2.1.1,<3.0.0)",
-    "gymnasium (>=1.2.0,<2.0.0)",
-    "matplotlib (>=3.10.5,<4.0.0)",
-    "rastreio (>=0.0.3,<0.0.4)",
-    "rasterio (>=1.4.3,<2.0.0)",
-    "pyswarm (>=0.6,<0.7)",
-    "scipy (>=1.16.1,<2.0.0)",
-    "plotly (>=6.3.1,<7.0.0)",
-    "scikit-learn (>=1.7.2,<2.0.0)",
-    "hdbscan (>=0.8.40,<0.9.0)",
-    "alphashape (>=1.3.1,<2.0.0)",
-    "anywidget (>=0.9.18,<0.10.0)",
-    "streamlit (>=1.51.0,<2.0.0)",
-    "cma (>=4.4.0,<5.0.0)",
+    "pyproj (>=3.7.0,<4.0.0)",
     "igraph (>=1.0.0,<2.0.0)",
-    "rich (>=15.0.0,<16.0.0)",
     "utm (>=0.8.1,<0.9.0)",
     "pyyaml (>=6.0.3,<7.0.0)",
-    "contextily (>=1.7.0,<2.0.0)",
     "fastapi (>=0.136.3,<0.137.0)",
     "uvicorn (>=0.48.0,<0.49.0)",
     "httpx (>=0.27.0)",
@@ -64,10 +50,6 @@ build-backend = "poetry.core.masonry.api"
 packages = [
     { include = "skyweaver", from = "src" }
 ]
-
-
-[tool.poetry.extras]
-graph = ["python-igraph"]
 
 
 [tool.pytest.ini_options]
