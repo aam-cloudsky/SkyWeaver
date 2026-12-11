@@ -321,7 +321,12 @@ def test_the_relay_projects_frames_and_sends_the_state(loom: FakeLoom) -> None:
 def test_a_new_session_replaces_the_stream(loom: FakeLoom) -> None:
     with TestClient(harness.build_app()) as client:
         with client.websocket_connect("/ws/traffic") as traffic:
-            assert traffic.receive_json()["session"] == "s1"
+            # The first message may come before the session opens (session "").
+            for _ in range(100):
+                if traffic.receive_json()["session"] == "s1":
+                    break
+            else:
+                raise AssertionError("the first session never reached the browser")
             client.post("/intent/add-vertiport", json=harness.VERTIPORT_POINT)
             for _ in range(100):
                 message = traffic.receive_json()
