@@ -5,6 +5,7 @@ import geopandas as gpd
 from geopandas import GeoDataFrame
 from shapely.geometry import LineString, Point
 
+from skyweaver.model.corridors import StraightCorridors
 from skyweaver.model.routes import Routes
 from skyweaver.model.sites import Heliports, Vertiports
 from skyweaver.units.domain.frame.domain import Domain
@@ -144,8 +145,9 @@ class SceneMaterializer:
         vertiports: Vertiports | None,
         routes: Routes | None,
         grid: HexGrid | None,
+        corridors: StraightCorridors | None = None,
     ) -> SceneSnapshot:
-        """The heliports, vertiports and routes layers, in this order."""
+        """The heliports, vertiports, routes and corridors layers, in this order."""
 
         layers: list[MapLayer] = []
 
@@ -158,7 +160,41 @@ class SceneMaterializer:
         if routes is not None and grid is not None:
             layers.append(self._build_routes_layer(domain, grid, routes))
 
+        if corridors is not None:
+            layers.append(self._build_corridors_layer(domain, corridors))
+
         return SceneSnapshot(layers=layers)
+
+    def _build_corridors_layer(
+        self,
+        domain: Domain,
+        corridors: StraightCorridors,
+    ) -> MapLayer:
+        """The straight corridors between droneports, the geometry Loom flies."""
+
+        rows = []
+        for index, corridor in enumerate(corridors.corridors):
+            ends = domain.local_to_geo_coord([corridor.start, corridor.end])
+            rows.append(
+                {
+                    "corridor_id": index,
+                    "a": corridor.a,
+                    "b": corridor.b,
+                    "length_m": round(corridor.length, 3),
+                    "crosses_restricted": corridor.crosses_restricted,
+                    "geometry": LineString([(p.x, p.y) for p in ends.geometry]),
+                }
+            )
+        if rows:
+            gdf = gpd.GeoDataFrame(rows, geometry="geometry", crs=domain.crs)
+        else:
+            gdf = gpd.GeoDataFrame(geometry=[], crs=domain.crs)
+        return MapLayer(
+            id="corridors",
+            geometry_type="LineString",
+            crs=domain.crs.to_string(),
+            geodata=gdf,
+        )
 
     def _points_layer(self, layer_id: str, domain: Domain, points) -> MapLayer:
         return MapLayer(
@@ -230,8 +266,9 @@ def materialize_scene(
     vertiports: Vertiports,
     routes: Routes,
     grid: HexGrid,
+    corridors: StraightCorridors,
 ) -> SceneSnapshot:
-    """The scene the frontend draws: heliports, vertiports and routes layers."""
+    """The scene the frontend draws: heliports, vertiports, routes and corridors."""
 
     return SceneMaterializer().materialize_values(
         domain=domain,
@@ -239,4 +276,5 @@ def materialize_scene(
         vertiports=vertiports,
         routes=routes,
         grid=grid,
+        corridors=corridors,
     )

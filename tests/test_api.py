@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 
 import httpx
 import pytest
+from websockets.asyncio.client import connect
 from fastapi.testclient import TestClient
 
 import reference_harness as harness
@@ -39,13 +41,23 @@ def test_scene_shape(client: TestClient) -> None:
     assert response.status_code == 200
     scene = response.json()
     assert list(scene) == ["layers"]
-    assert [layer["id"] for layer in scene["layers"]] == ["heliports", "vertiports", "routes"]
+    assert [layer["id"] for layer in scene["layers"]] == [
+        "heliports",
+        "vertiports",
+        "routes",
+        "corridors",
+    ]
     for layer in scene["layers"]:
         assert set(layer) == {"id", "geometry_type", "crs", "geojson"}
         assert layer["crs"] == "EPSG:4326"
         assert layer["geojson"]["type"] == "FeatureCollection"
     kinds = {layer["id"]: layer["geometry_type"] for layer in scene["layers"]}
-    assert kinds == {"heliports": "Point", "vertiports": "Point", "routes": "LineString"}
+    assert kinds == {
+        "heliports": "Point",
+        "vertiports": "Point",
+        "routes": "LineString",
+        "corridors": "LineString",
+    }
 
 
 @pytest.mark.parametrize("endpoint", INTENTS)
@@ -68,6 +80,43 @@ def test_intent_outside_the_grid_is_accepted_and_changes_nothing(
 def test_websocket_sends_the_current_scene_on_connection(client: TestClient) -> None:
     with client.websocket_connect("/ws") as websocket:
         assert websocket.receive_json() == client.get("/scene").json()
+
+
+def test_websocket_updates_reach_remaining_client_after_disconnect() -> None:
+    async def exercise(host: str) -> None:
+        async def receive(socket) -> dict:
+            message = await asyncio.wait_for(socket.recv(), timeout=5.0)
+            return harness.canonical(json.loads(message))
+
+        async with (
+            httpx.AsyncClient(base_url=f"http://{host}") as http,
+            connect(f"ws://{host}/ws", max_size=None) as remaining,
+        ):
+            async with connect(f"ws://{host}/ws", max_size=None) as departing:
+                initial = harness.read_reference("00_startup")
+                assert await receive(remaining) == initial
+                assert await receive(departing) == initial
+
+                response = await http.post(
+                    "/intent/add-vertiport", json=harness.VERTIPORT_POINT
+                )
+                response.raise_for_status()
+                added = harness.read_reference("01_add_vertiport")
+                assert await receive(remaining) == added
+                assert await receive(departing) == added
+
+            for step in harness.SEQUENCE[2:4]:
+                response = await http.post(step.endpoint, json=step.payload)
+                response.raise_for_status()
+
+            assert await receive(remaining) == harness.read_reference("02_remove_vertiport")
+            restricted = harness.read_reference("03_toggle_restriction")
+            assert await receive(remaining) == restricted
+            async with connect(f"ws://{host}/ws", max_size=None) as reconnected:
+                assert await receive(reconnected) == restricted
+
+    with harness.served() as host:
+        asyncio.run(exercise(host))
 
 
 def free_points(context, n: int) -> list[dict[str, float]]:

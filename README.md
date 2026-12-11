@@ -33,7 +33,8 @@ Current state:
 
 - The backend pipeline (YAML loading, source ingestion, domain projection, hex-grid discretization, restriction handling, backbone routing) is implemented as a Reed flow and reproduces the scenes of the SIGE 2026 version (`tests/test_reference_scenes.py`).
 - The frontend renders the synchronized geospatial scene (heliports, droneports, restrictions, corridors).
-- Adding a droneport from the map is exposed; removing droneports and toggling restrictions are available through the API only. After an intent the map updates only on reload (known defect B1).
+- Adding a droneport from the map is exposed; removing droneports and toggling restrictions are available through the API only. The map applies updated scenes received over the WebSocket.
+- With the service of Loom running, the map shows aircraft flying straight corridors between the droneports, with start, pause and reset of the run and the simulated clock (`documentation/loom.md`). Without it, everything else works as before.
 - Every known bug, open or fixed, is listed with the steps to reproduce it in `documentation/known_bugs.md`.
 
 ---
@@ -81,6 +82,17 @@ The frontend reads the backend address from `frontend/.env`; without it the map 
 
 This starts the backend runtime, the FastAPI/WebSocket server, and the frontend development server.
 
+### 3b. Run it with traffic (the service of Loom)
+
+With a checkout of [Loom](https://github.com/aam-cloudsky/loom) that has its service next to this repository (`../Loom`, or `LOOM_DIR`):
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+.venv/bin/python examples/droneport_experiment/run_with_loom.py
+```
+
+Open http://127.0.0.1:8000, choose a rate and press Start: aircraft fly the straight corridors of the scene, with the simulated clock in the top bar. In containers: `docker compose up --build`. The configuration, the endpoints, the messages and the limits are in [`documentation/loom.md`](documentation/loom.md).
+
 ### 4. Run the tests
 
 ```bash
@@ -103,8 +115,12 @@ HeliportCells                             (cells holding a heliport)
 BaseVertiports                            (candidates off heliport cells)
 Vertiports        ← VertiportEdits        (fed by add / remove intents)
 RestrictedCells   ← RestrictionToggles    (fed by the toggle intent)
-AirspaceGraphPack → Routes → SceneSnapshot
+AirspaceGraphPack → Routes → StraightCorridors → SceneSnapshot
+StraightCorridors → LoomSession           (async: a session in the service of Loom)
+RunCommand        → RunState              (async: start, pause, reset of a run)
 ```
+
+The last two are the remote control of the service of Loom; with no address of the service they answer that Loom is off. Frames of aircraft do not pass through the flow: a relay of the backend sends them to the browser (`documentation/loom.md`).
 
 `ApplicationRuntime` owns the Reed session. Each intent is one transaction under a lock: read the snapshot, decide the value to feed (`application/handlers/intent_rules.py`), feed, push and wait, read the scene, notify subscribers.
 
@@ -123,7 +139,7 @@ The state of the session can be read without changing it: `GET /reed/nodes` retu
 | `start_local_server`, `stop_local_server`, `local_server_log` | Start a backend on this machine (`examples/droneport_experiment/run_server.py`), stop it, read its log |
 | `health`, `get_scene` | Whether the backend answers; the scene, as layer counts or in full |
 | `add_vertiport`, `remove_vertiport`, `toggle_restriction` | The three intents, at a WGS84 point; each returns the scene after it |
-| `wait_next_scene` | Listen on the WebSocket, optionally send one intent, count the scenes that arrive (bug B1: none after an intent) |
+| `wait_next_scene` | Listen on the WebSocket, optionally send one intent, count the updates separately from the initial scene |
 | `node_states`, `recent_trace` | The Reed session, read only |
 
 Install the extra and register the server (stdio) in Claude Code:

@@ -65,8 +65,12 @@ def test_the_proving_sequence_through_the_tools() -> None:
                 assert harness.canonical(full["scene"]) == harness.read_reference("01_add_vertiport")
 
                 nodes = (await call(client, "node_states"))["nodes"]
-                assert len(nodes) == 13
-                assert all(node["state"] == "returned" and node["error"] is None for node in nodes)
+                assert len(nodes) == 16
+                assert all(node["error"] is None for node in nodes)
+                # The node of the commands of a run waits for its first command.
+                assert {n["node"] for n in nodes if n["state"] != "returned"} == {
+                    "command_loom_run"
+                }
 
                 events = (await call(client, "recent_trace", limit=30))["events"]
                 assert {"submitted", "quiescent"} <= {event["event"] for event in events}
@@ -74,10 +78,7 @@ def test_the_proving_sequence_through_the_tools() -> None:
         asyncio.run(sequence())
 
 
-def test_known_defect_b1_no_scene_on_the_websocket_after_an_intent() -> None:
-    """KNOWN DEFECT B1, as tests/reference/websocket_known_defect.json records it."""
-
-    record = harness.read_reference(harness.WEBSOCKET_RECORD.removesuffix(".json"))
+def test_wait_next_scene_receives_one_update_after_an_intent() -> None:
     with harness.served() as host:
 
         async def watch() -> dict[str, Any]:
@@ -92,7 +93,8 @@ def test_known_defect_b1_no_scene_on_the_websocket_after_an_intent() -> None:
 
         watched = asyncio.run(watch())
     assert watched["on_connection"] == expected_summary("00_startup")
-    assert watched["count_after"] == record["messages_after_intent"] == 0
+    assert watched["count_after"] == 1
+    assert watched["scenes_after"] == [expected_summary("01_add_vertiport")]
 
 
 def test_an_intent_needs_a_point() -> None:

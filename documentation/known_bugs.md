@@ -4,8 +4,8 @@ The bugs found while moving SkyWeaver's core to Reed (issue 6), with their statu
 
 | # | Bug | Area | Status |
 | --- | --- | --- | --- |
-| B1 | No scene reaches the WebSocket after an intent | backend, API | open (next issue) |
-| B2 | The frontend shows "Offline" without `frontend/.env` | frontend | open (workaround) |
+| B1 | No scene reaches the WebSocket after an intent | backend, API | fixed |
+| B2 | The frontend shows "Offline" without `frontend/.env` | frontend | fixed for the served page; open in development |
 | B3 | The "Vertiport" option of the add menu does nothing | frontend | open |
 | B4 | The frontend cannot remove a droneport or toggle a restriction | frontend | open |
 | B5 | A rejected intent answers `200 {"status": "ok"}` | API | open |
@@ -24,27 +24,9 @@ The bugs found while moving SkyWeaver's core to Reed (issue 6), with their statu
 
 ## Open
 
-### B1. No scene reaches the WebSocket after an intent
-
-**Symptom.** A droneport added from the map does not appear until the page is reloaded. The backend log shows, after each intent:
-
-```text
-server.py:89: RuntimeWarning: coroutine 'WebSocket.send_json' was never awaited
-```
-
-**Cause.** The intent endpoints of `src/skyweaver/api/server.py` are synchronous, so FastAPI runs them in a worker thread with no event loop. `SkyWeaverBackend._on_scene_update` calls `asyncio.create_task(websocket.send_json(...))` there; it fails and the `except Exception: pass` hides the failure. `GET /scene` is up to date, because `self._scene` is assigned before the send.
-
-**Reproduce.**
-
-1. `cp frontend/.env.example frontend/.env` (see B2), then `.venv/bin/python examples/droneport_experiment/run_system.py`.
-2. Open http://localhost:5173, click ➕, choose "Droneport", click a free point inside the routes area.
-3. Nothing appears; the log shows `POST /intent/add-vertiport ... 200 OK` and the warning above. Reload: the droneport and its route appear.
-
-Automated: `.venv/bin/python -m pytest tests/test_reference_scenes.py -k websocket`. The test asserts that zero messages arrive after an intent; `tests/reference/websocket_known_defect.json` records the same. Confirmed by hand on macOS on 2026-11-22.
-
-**Fix direction.** Keep the server's event loop at startup and schedule the send with `loop.call_soon_threadsafe` (or `asyncio.run_coroutine_threadsafe`). The fixing issue inverts the test (one scene after the intent, equal to `01_add_vertiport.json`). Present since before `cd02743`. Unchanged on Reed 3 (issue 9): `transact` still calls the subscribers on the intent's worker thread. The tool `wait_next_scene` of the MCP server shows it from the side of a client, and `tests/test_mcp_server.py::test_known_defect_b1_no_scene_on_the_websocket_after_an_intent` records it a second time.
-
 ### B2. The frontend shows "Offline" without `frontend/.env`
+
+**Update.** The frontend now falls back to the address of the page when its environment gives no address (`frontend/src/core/services/endpoints.ts`). The page built with `npm run build` and served by the backend (`SKYWEAVER_STATIC_DIR`, the container, `run_with_loom.py`) needs no `.env`. In development (`npm run dev`) the page and the backend have different addresses, so `frontend/.env` is still needed there.
 
 **Symptom.** The map loads with no layers and the status badge says "Offline". The backend log shows no request from the browser.
 
@@ -110,6 +92,17 @@ find src tests tools examples -type d -empty -delete
 ---
 
 ## Fixed
+
+### B1. No scene reached the WebSocket after an intent
+
+The synchronous intent routes run in a worker thread. Scheduling a socket send
+with `asyncio.create_task` in that thread failed, while `GET /scene` still
+returned the new scene. The backend now schedules publication on the event
+loop captured during startup. Each connection sends its initial scene and
+updates in order.
+
+The network regression tests check the full scene after an HTTP intent and the
+result of the MCP tool `wait_next_scene`.
 
 ### B8. CI could not install Reed while its repository was private
 

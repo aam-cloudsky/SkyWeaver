@@ -18,6 +18,14 @@
 
       <div class="navbar-actions">
 
+        <div
+          class="sim-clock"
+          title="Simulated time, from the frames of Loom"
+        >
+          <b>{{ clock }}</b>
+          <span>simulated time · {{ clockNote }}</span>
+        </div>
+
         <button
           class="navbar-button"
           title="Center Domain"
@@ -109,6 +117,20 @@
 
     </div>
 
+    <div
+      class="backend-status loom-status"
+      :title="trafficStore.detail"
+    >
+
+      <div
+        class="status-dot"
+        :class="trafficStore.badge.tone"
+      />
+
+      {{ trafficStore.badge.text }}
+
+    </div>
+
     <VueDraggableResizable
   v-if="!sidebarCollapsed"
   :w="340"
@@ -138,7 +160,7 @@
 
 <script setup lang="ts">
 
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 
 document.body.classList.add('theme-dark')
 
@@ -157,12 +179,36 @@ let websocket: WebSocket | null = null
 
 import { useOperationalStore } from '@/core/state/operationalStore.ts'
 import { useRuntimeStore } from '@/core/state/runtimeStore.ts'
+import { useTrafficStore } from '@/core/state/trafficStore'
+import { WS_BASE } from '@/core/services/endpoints'
+// Below the panel button, and above the badges of the bottom.
 const sidebarPosition = ref({
   x: 20,
-  y: 90,
+  y: 146,
 })
 const operationalStore =
   useOperationalStore()
+
+const trafficStore =
+  useTrafficStore()
+
+// The simulated clock of the run, as hours, minutes and seconds.
+const clock = computed(() => {
+  const total = Math.floor(trafficStore.time)
+  const part = (value: number) => String(value).padStart(2, '0')
+  return `${part(Math.floor(total / 3600))}:${part(Math.floor(total / 60) % 60)}:${part(total % 60)}`
+})
+
+const clockNote = computed(() => {
+  if (trafficStore.loom !== 'ready') {
+    return 'no run'
+  }
+  if (trafficStore.mode !== 'running') {
+    return trafficStore.mode
+  }
+  // What the run reaches, which is what the clock shows.
+  return `${(trafficStore.run.rate_reached ?? 0).toFixed(1)}×`
+})
 
 // Future improvement:
 // replace flat map interaction with globe projection support.
@@ -215,7 +261,7 @@ onMounted(async () => {
   const connectWebSocket = () => {
 
     websocket = new WebSocket(
-      `${import.meta.env.VITE_WS_BASE_URL}/ws`
+      `${WS_BASE}/ws`
     )
 
     websocket.onopen = () => {
@@ -264,6 +310,8 @@ onMounted(async () => {
   }
 
   connectWebSocket()
+
+  trafficStore.connect()
 })
 function handleDrag(x: number, y: number) {
 
@@ -612,7 +660,7 @@ const runtimeStore =
 
 .sidebar {
   width: 340px;
-  max-height: calc(100vh - 40px);
+  max-height: calc(100vh - 236px);
 
   padding: 0;
 
@@ -808,5 +856,63 @@ const runtimeStore =
 
 .status-dot.disconnected {
   background: #ef4444;
+}
+
+.status-dot.off {
+  background: #64748b;
+}
+
+.status-dot.bad {
+  background: #ef4444;
+}
+
+.status-dot.ready {
+  background: #38bdf8;
+}
+
+.status-dot.pause {
+  background: #fbbf24;
+}
+
+.status-dot.run {
+  background: #22c55e;
+  animation: loom-pulse 1.6s infinite;
+}
+
+@keyframes loom-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(34, 197, 94, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+.loom-status {
+  left: 170px;
+}
+
+.sim-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sim-clock b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #f8fafc;
+}
+
+.sim-clock span {
+  font-size: 11px;
+  color: #94a3b8;
 }
 </style>

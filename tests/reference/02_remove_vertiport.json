@@ -1569,6 +1569,400 @@
    },
    "geometry_type": "LineString",
    "id": "routes"
+  },
+  {
+   "crs": "EPSG:4326",
+   "geojson": {
+    "features": [
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.6817494,
+         -22.9209716
+        ],
+        [
+         -43.5752608,
+         -22.9270571
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "0",
+      "properties": {
+       "a": 15,
+       "b": 6,
+       "corridor_id": 0,
+       "crosses_restricted": false,
+       "length_m": 10944.352
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.5577678,
+         -22.884572
+        ],
+        [
+         -43.5752608,
+         -22.9270571
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "1",
+      "properties": {
+       "a": 4,
+       "b": 6,
+       "corridor_id": 1,
+       "crosses_restricted": false,
+       "length_m": 5035.599
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.5577678,
+         -22.884572
+        ],
+        [
+         -43.4670177,
+         -22.8791741
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "2",
+      "properties": {
+       "a": 4,
+       "b": 2,
+       "corridor_id": 2,
+       "crosses_restricted": false,
+       "length_m": 9331.175
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.4670177,
+         -22.8791741
+        ],
+        [
+         -43.3691465,
+         -22.8412691
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "3",
+      "properties": {
+       "a": 2,
+       "b": 7,
+       "corridor_id": 3,
+       "crosses_restricted": false,
+       "length_m": 10886.171
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3691465,
+         -22.8412691
+        ],
+        [
+         -43.3410495,
+         -22.8702791
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "4",
+      "properties": {
+       "a": 7,
+       "b": 11,
+       "corridor_id": 4,
+       "crosses_restricted": false,
+       "length_m": 4316.974
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.4610696,
+         -23.011149
+        ],
+        [
+         -43.372362,
+         -22.9711748
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "5",
+      "properties": {
+       "a": 10,
+       "b": 5,
+       "corridor_id": 5,
+       "crosses_restricted": false,
+       "length_m": 10115.267
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3197842,
+         -22.8230781
+        ],
+        [
+         -43.3113499,
+         -22.8501103
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "6",
+      "properties": {
+       "a": 9,
+       "b": 14,
+       "corridor_id": 6,
+       "crosses_restricted": false,
+       "length_m": 3116.265
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3410495,
+         -22.8702791
+        ],
+        [
+         -43.3113499,
+         -22.8501103
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "7",
+      "properties": {
+       "a": 11,
+       "b": 14,
+       "corridor_id": 7,
+       "crosses_restricted": false,
+       "length_m": 3778.759
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3113499,
+         -22.8501103
+        ],
+        [
+         -43.2814637,
+         -22.8864764
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "8",
+      "properties": {
+       "a": 14,
+       "b": 1,
+       "corridor_id": 8,
+       "crosses_restricted": false,
+       "length_m": 5062.13
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.372362,
+         -22.9711748
+        ],
+        [
+         -43.3630862,
+         -22.9825231
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "9",
+      "properties": {
+       "a": 5,
+       "b": 3,
+       "corridor_id": 9,
+       "crosses_restricted": false,
+       "length_m": 1576.103
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3630862,
+         -22.9825231
+        ],
+        [
+         -43.3397265,
+         -22.9573958
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "10",
+      "properties": {
+       "a": 3,
+       "b": 8,
+       "corridor_id": 10,
+       "crosses_restricted": false,
+       "length_m": 3671.704
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3630862,
+         -22.9825231
+        ],
+        [
+         -43.3591636,
+         -22.9977622
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "11",
+      "properties": {
+       "a": 3,
+       "b": 0,
+       "corridor_id": 11,
+       "crosses_restricted": false,
+       "length_m": 1734.899
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.3397265,
+         -22.9573958
+        ],
+        [
+         -43.2814637,
+         -22.8864764
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "12",
+      "properties": {
+       "a": 8,
+       "b": 1,
+       "corridor_id": 12,
+       "crosses_restricted": false,
+       "length_m": 9869.307
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.2814637,
+         -22.8864764
+        ],
+        [
+         -43.250161,
+         -22.9194148
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "13",
+      "properties": {
+       "a": 1,
+       "b": 16,
+       "corridor_id": 13,
+       "crosses_restricted": false,
+       "length_m": 4859.988
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.250161,
+         -22.9194148
+        ],
+        [
+         -43.2352278,
+         -22.9219661
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "14",
+      "properties": {
+       "a": 16,
+       "b": 12,
+       "corridor_id": 14,
+       "crosses_restricted": false,
+       "length_m": 1557.72
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         -43.2352278,
+         -22.9219661
+        ],
+        [
+         -43.2285389,
+         -22.975249
+        ]
+       ],
+       "type": "LineString"
+      },
+      "id": "15",
+      "properties": {
+       "a": 12,
+       "b": 13,
+       "corridor_id": 15,
+       "crosses_restricted": false,
+       "length_m": 5940.469
+      },
+      "type": "Feature"
+     }
+    ],
+    "type": "FeatureCollection"
+   },
+   "geometry_type": "LineString",
+   "id": "corridors"
   }
  ]
 }

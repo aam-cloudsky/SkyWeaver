@@ -145,6 +145,6 @@ This keeps a clean separation between:
 
 ---
 
-# Known defect
+# Scene delivery over WebSocket
 
-No scene reaches the WebSocket after an intent: the intent endpoints are synchronous and run in a worker thread, where `SkyWeaverBackend._on_scene_update` cannot call `asyncio.create_task`. `GET /scene` is up to date; the map updates after a reload. `tests/test_reference_scenes.py::test_websocket_known_defect_no_scene_after_intent` records the defect, and the issue that fixes it inverts that test.
+The API receives the scene callback on the thread that dispatched the intent. It schedules publication on the event loop captured at startup. Each WebSocket connection sends its initial scene and subsequent updates in order. The tests drive HTTP and WebSocket clients against a live backend and compare an update to the reference scene.

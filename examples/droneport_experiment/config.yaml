@@ -26,3 +26,18 @@ routing:
 #* velocidade;
 #* risco;
 #* combustível.
+
+# The service of Loom (the traffic on the map). Loom is used only when its
+# address is given, here as `url` or in the variable SKYWEAVER_LOOM_URL;
+# examples/droneport_experiment/run_with_loom.py sets it. The values below are
+# placeholders of a demonstration, not study values.
+loom:
+  rate: 5.0             # simulated seconds for each real second, asked at start
+  fleet: 1              # aircraft at each end of each corridor
+  both_ends: false      # only the first droneport of each corridor has aircraft; true: both ends
+  demand_interval: 600.0  # simulated seconds between two packages on each leg
+  lane:
+    width: 10.0
+    min_speed: 5.0
+    reserve: 0.2
+    operating_speed: 15.0

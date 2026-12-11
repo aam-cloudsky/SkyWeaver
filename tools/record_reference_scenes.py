@@ -33,10 +33,6 @@ def main() -> int:
     harness.write_reference(first)
     for name, scene in first.items():
         print(name, harness.layer_summary(scene))
-    observed = harness.observe_websocket_after_intent()
-    harness.write_websocket_record(observed, first["00_startup"])
-    print("websocket (known defect):", observed["messages_after_intent"],
-          "messages after an intent")
     return 0
 
 

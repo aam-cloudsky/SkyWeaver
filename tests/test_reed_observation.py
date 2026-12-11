@@ -34,8 +34,12 @@ def test_after_startup_every_node_returned_once() -> None:
     with TestClient(harness.build_app()) as client:
         states = nodes(client)
     for name, node in states.items():
-        assert node["state"] == "returned", name
         assert node["error"] is None, name
+        if name == "command_loom_run":
+            # It fires only when an endpoint of a run feeds a command.
+            assert node["state"] == "idle", name
+            continue
+        assert node["state"] == "returned", name
         assert node["revision"] is not None, name
 
 
@@ -45,8 +49,18 @@ def test_an_intent_advances_only_the_nodes_it_reaches(client: TestClient) -> Non
     assert response.status_code == 200
     after = nodes(client)
     moved = {name for name in NODE_NAMES if after[name]["submission"] != before[name]["submission"]}
-    assert moved == {"apply_vertiport_edits", "compute_routes", "materialize_scene"}
-    assert all(node["state"] == "returned" for node in after.values())
+    assert moved == {
+        "apply_vertiport_edits",
+        "compute_routes",
+        "straighten_corridors",
+        "materialize_scene",
+        "open_loom_session",
+    }
+    assert all(
+        node["state"] == "returned"
+        for name, node in after.items()
+        if name != "command_loom_run"
+    )
 
 
 def test_trace_reports_the_last_events_oldest_first(client: TestClient) -> None:

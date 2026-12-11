@@ -9,6 +9,7 @@ import {
   PolygonLayer,
   IconLayer,
   PathLayer,
+  TextLayer,
 } from '@deck.gl/layers'
 import { circle as turfCircle } from '@turf/turf'
 
@@ -21,9 +22,16 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useOperationalStore } from '@/core/state/operationalStore'
 import { useRuntimeStore } from '@/core/state/runtimeStore'
+import { useTrafficStore } from '@/core/state/trafficStore'
+import type { Aircraft } from '@/core/state/trafficStore'
+import { drawn } from '@/core/state/trafficMotion'
+import { API_BASE } from '@/core/services/endpoints'
 
 const operationalStore =
   useOperationalStore()
+
+const trafficStore =
+  useTrafficStore()
 
 const runtimeStore =
   useRuntimeStore()
@@ -37,11 +45,21 @@ type InfrastructureType =
   | 'droneport'
   | 'heliport'
 
+// The icons decided on 2026-11-21. Places: an aircraft on a pad. Aircraft in
+// flight: a quadcopter seen from above, full when it carries a package and
+// hollow when it returns empty.
 const droneportIcon =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Ccircle cx='64' cy='64' r='44' fill='%238b5cf6' fill-opacity='0.96'/%3E%3Cpath d='M64 24 L92 64 L64 104 L36 64 Z' fill='white' fill-opacity='0.98'/%3E%3Ccircle cx='64' cy='64' r='10' fill='%238b5cf6'/%3E%3C/svg%3E"
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='22' fill='%238b5cf6'/%3E%3Ccircle cx='24' cy='24' r='16' fill='none' stroke='%23ffffff' stroke-width='2.5'/%3E%3Cpath d='M19 19l10 10M29 19L19 29' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'/%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='18' cy='18' r='3.2'/%3E%3Ccircle cx='30' cy='18' r='3.2'/%3E%3Ccircle cx='18' cy='30' r='3.2'/%3E%3Ccircle cx='30' cy='30' r='3.2'/%3E%3C/g%3E%3C/svg%3E"
 
 const heliportIcon =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Ccircle cx='64' cy='64' r='44' fill='%23dc2626' fill-opacity='0.96'/%3E%3Ccircle cx='64' cy='64' r='34' fill='%23ef4444' fill-opacity='0.92'/%3E%3Ctext x='64' y='81' text-anchor='middle' font-size='50' font-weight='bold' fill='white' font-family='Arial'%3EH%3C/text%3E%3C/svg%3E"
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='22' fill='%23dc2626'/%3E%3Ccircle cx='24' cy='24' r='16' fill='none' stroke='%23ffffff' stroke-width='2.5'/%3E%3Cpath d='M14.5 16.5l19 9.5M33.5 16.5l-19 9.5' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cellipse cx='24' cy='21.2' rx='3.8' ry='5.6' fill='%23ffffff'/%3E%3Cpath d='M24 26.5v7.5M21.2 34h5.6' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
+
+const AIRCRAFT_ICON = {
+  loaded:
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'%3E%3Cpath d='M13 13l22 22M35 13L13 35' stroke='%2308111f' stroke-width='8' stroke-linecap='round'/%3E%3Cg fill='%2308111f' stroke='%2308111f' stroke-width='6'%3E%3Ccircle cx='13' cy='13' r='7'/%3E%3Ccircle cx='35' cy='13' r='7'/%3E%3Ccircle cx='13' cy='35' r='7'/%3E%3Ccircle cx='35' cy='35' r='7'/%3E%3C/g%3E%3Cpath d='M13 13l22 22M35 13L13 35' stroke='%23fde68a' stroke-width='4' stroke-linecap='round'/%3E%3Cg fill='%23fde68a' stroke='%23fde68a' stroke-width='3'%3E%3Ccircle cx='13' cy='13' r='7'/%3E%3Ccircle cx='35' cy='13' r='7'/%3E%3Ccircle cx='13' cy='35' r='7'/%3E%3Ccircle cx='35' cy='35' r='7'/%3E%3C/g%3E%3Crect x='18.5' y='18.5' width='11' height='11' rx='3' fill='%23fde68a'/%3E%3C/svg%3E",
+  returning:
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'%3E%3Cpath d='M13 13l22 22M35 13L13 35' stroke='%2308111f' stroke-width='8' stroke-linecap='round'/%3E%3Cg fill='%2308111f' stroke='%2308111f' stroke-width='6'%3E%3Ccircle cx='13' cy='13' r='7'/%3E%3Ccircle cx='35' cy='13' r='7'/%3E%3Ccircle cx='13' cy='35' r='7'/%3E%3Ccircle cx='35' cy='35' r='7'/%3E%3C/g%3E%3Cpath d='M13 13l22 22M35 13L13 35' stroke='%2393c5fd' stroke-width='4' stroke-linecap='round'/%3E%3Cg fill='%2308111f' stroke='%2393c5fd' stroke-width='3'%3E%3Ccircle cx='13' cy='13' r='7'/%3E%3Ccircle cx='35' cy='13' r='7'/%3E%3Ccircle cx='13' cy='35' r='7'/%3E%3Ccircle cx='35' cy='35' r='7'/%3E%3C/g%3E%3Crect x='18.5' y='18.5' width='11' height='11' rx='3' fill='%2393c5fd'/%3E%3C/svg%3E",
+}
 
 const INFRASTRUCTURE_STYLE = {
   droneport: {
@@ -88,11 +106,26 @@ const INFRASTRUCTURE_STYLE = {
 type InfrastructurePoint = {
   position: [number, number]
   type: InfrastructureType
+  // The name Loom knows a droneport by: its place in the list of the scene.
+  name: string
+}
+
+type DroneportLabel = {
+  position: [number, number]
+  text: string
 }
 
 type LayerVisibilityState = {
   droneports: boolean
   heliports: boolean
+  routes: boolean
+  corridors: boolean
+  aircraft: boolean
+}
+
+type StraightCorridor = {
+  path: [number, number][]
+  crossesRestricted: boolean
 }
 
 const selectedInfrastructure = {
@@ -100,9 +133,14 @@ const selectedInfrastructure = {
   type: null as InfrastructureType | null,
 }
 
+// The straight corridors, which Loom flies, are shown at first; the routes
+// over the hexagons stay available in the layer panel.
 const layerVisibility: LayerVisibilityState = {
   droneports: true,
   heliports: true,
+  routes: false,
+  corridors: true,
+  aircraft: true,
 }
 
 const pulseAnimation = {
@@ -113,6 +151,23 @@ const pulseAnimation = {
 const corridorAnimation = {
   phase: 0,
 }
+  const getStraightCorridorData = (): StraightCorridor[] => {
+  const layer =
+    runtimeStore.getLayer('corridors')
+
+  if (!layer?.geojson?.features) {
+    return []
+  }
+
+  return layer.geojson.features
+    .filter((feature: any) => feature.geometry?.type === 'LineString')
+    .map((feature: any) => ({
+      path: (feature.geometry as GeoJSON.LineString)
+        .coordinates as [number, number][],
+      crossesRestricted: Boolean(feature.properties?.crosses_restricted),
+    }))
+}
+
   const getCorridorLayerData = () => {
   const layer =
     runtimeStore.getLayer('routes')
@@ -206,9 +261,10 @@ onMounted(() => {
       .filter((feature: any) => {
         return feature.geometry?.type === 'Point'
       })
-      .map((feature: any) => ({
+      .map((feature: any, index: number) => ({
         position: feature.geometry.coordinates as [number, number],
         type,
+        name: type === 'droneport' ? `D${index}` : `H${index}`,
       }))
   }
 
@@ -263,8 +319,39 @@ onMounted(() => {
     const infrastructurePoints =
       getInfrastructureLayerData()
 
+    // A backend without straight corridors still shows its routes.
+    const straightCorridors =
+      layerVisibility.corridors
+        ? getStraightCorridorData()
+        : []
+
+    const showRoutes =
+      layerVisibility.routes ||
+      runtimeStore.getLayer('corridors') === undefined
+
     const corridorPaths =
-      getCorridorLayerData()
+      showRoutes
+        ? getCorridorLayerData()
+        : []
+
+    const aircraft: Aircraft[] =
+      layerVisibility.aircraft
+        ? drawn(performance.now())
+        : []
+
+    const counts =
+      trafficStore.run.droneports ?? {}
+
+    const droneportLabels: DroneportLabel[] =
+      infrastructurePoints
+        .filter((point) => point.type === 'droneport' && counts[point.name])
+        .map((point) => {
+          const count = counts[point.name]
+          return {
+            position: point.position,
+            text: `${count.ready}/${count.fleet} · ${count.waiting}`,
+          }
+        })
 
     const operationalRangePolygons =
       buildOperationalRangeFeatures()
@@ -343,6 +430,28 @@ onMounted(() => {
           getPath: corridorAnimation.phase,
         },
       }),
+      new PathLayer<StraightCorridor>({
+        id: 'straight-corridors',
+
+        data: straightCorridors,
+
+        getPath: (d) => d.path,
+
+        // Amber: the segment passes over a restricted cell.
+        getColor: (d) =>
+          d.crossesRestricted
+            ? [251, 191, 36, 230]
+            : [103, 232, 249, 230],
+
+        widthUnits: 'pixels',
+
+        getWidth: 2.5,
+
+        capRounded: true,
+
+        pickable: false,
+      }),
+
       ...(shouldRenderOperationalRanges
         ? [
             new PolygonLayer<any>({
@@ -400,6 +509,17 @@ onMounted(() => {
 
           selectedInfrastructure.type =
             info.object.type
+
+          // The inspector shows the droneport that was clicked.
+          trafficStore.selected = null
+          trafficStore.selectedDroneport =
+            info.object.type === 'droneport'
+              ? {
+                  name: info.object.name,
+                  lon: info.object.position[0],
+                  lat: info.object.position[1],
+                }
+              : null
 
           pulseAnimation.phase = 0
 
@@ -526,6 +646,76 @@ onMounted(() => {
         pickable: false,
       }),
 
+      new IconLayer<Aircraft>({
+        id: 'aircraft',
+
+        data: aircraft,
+
+        getPosition: (d) => [d.lon, d.lat],
+
+        getIcon: (d) => ({
+          id: d.state,
+          url: AIRCRAFT_ICON[d.state],
+          width: 128,
+          height: 128,
+        }),
+
+        sizeUnits: 'pixels',
+
+        getSize: (d) =>
+          d.id === trafficStore.selected ? 34 : 24,
+
+        pickable: true,
+
+        onClick: (info: any) => {
+          trafficStore.selected =
+            info.object ? info.object.id : null
+          trafficStore.selectedDroneport = null
+        },
+
+        updateTriggers: {
+          getSize: trafficStore.selected,
+        },
+      }),
+
+      // Over each droneport of the run: aircraft ready / aircraft based
+      // there, then the packages waiting.
+      new TextLayer<DroneportLabel>({
+        id: 'droneport-counts',
+
+        data: droneportLabels,
+
+        getPosition: (d) => d.position,
+
+        getText: (d) => d.text,
+
+        getSize: 13,
+
+        sizeUnits: 'pixels',
+
+        getColor: [243, 247, 251, 255],
+
+        getPixelOffset: [0, -34],
+
+        fontFamily: 'Inter, system-ui, sans-serif',
+
+        fontWeight: 600,
+
+        characterSet: 'auto',
+
+        background: true,
+
+        getBackgroundColor: [8, 17, 31, 215],
+
+        backgroundPadding: [6, 3],
+
+        getBorderColor: [168, 85, 247, 200],
+
+        getBorderWidth: 1,
+
+        pickable: false,
+      }),
+
       new ScatterplotLayer({
         id: 'droneports',
 
@@ -543,7 +733,9 @@ onMounted(() => {
 
         opacity: 1,
 
-        pickable: true,
+        // Not pickable: it lies over the icons, has no handler, and took the
+        // click that opens the window of a droneport.
+        pickable: false,
       }),
     ]
   }
@@ -584,9 +776,43 @@ onMounted(() => {
 
   const canvas = map.getCanvas()
 
+  // The view that holds every droneport, clear of the side panel.
+  const fitNetwork = (duration: number): boolean => {
+    const points =
+      readPointLayer('vertiports', 'droneport')
+
+    if (points.length < 2) {
+      return false
+    }
+
+    const bounds = new maplibregl.LngLatBounds()
+
+    points.forEach((point) => bounds.extend(point.position))
+
+    const wide = window.innerWidth > 760
+
+    map.fitBounds(bounds, {
+      padding: {
+        left: wide ? 420 : 40,
+        right: wide ? 120 : 40,
+        top: 120,
+        bottom: wide ? 100 : 420,
+      },
+      duration,
+    })
+
+    return true
+  }
+
+  let fitted = false
+
   window.addEventListener(
     'skyweaver-focus-domain',
     () => {
+
+      if (fitNetwork(1600)) {
+        return
+      }
 
       map.easeTo({
         center: [-43.1729, -22.9068],
@@ -620,6 +846,12 @@ onMounted(() => {
       if (typeof detail.heliports === 'boolean') {
         layerVisibility.heliports =
           detail.heliports
+      }
+
+      for (const key of ['routes', 'corridors', 'aircraft'] as const) {
+        if (typeof detail[key] === 'boolean') {
+          layerVisibility[key] = detail[key]
+        }
       }
 
       overlay.setProps({
@@ -656,18 +888,74 @@ onMounted(() => {
     })
 
     map.triggerRepaint()
+
+    // The first scene sets the view on the network.
+    if (!fitted) {
+      fitted = fitNetwork(0)
+    }
   },
   {
     deep: true,
   }
 )
 
+  // For the checks of the page (tools/check_first_flight.mjs): the map and
+  // the aircraft as drawn.
+  ;(window as any).skyweaverDebug = { map, drawn, overlay }
+
+  // The window of a droneport: opened by a click on its icon, anchored to it
+  // on the map, and kept up to date with the counts of the run.
+  const droneportWindow = new maplibregl.Popup({
+    className: 'droneport-window',
+    closeButton: true,
+    closeOnClick: false,
+    offset: 30,
+    maxWidth: '280px',
+  })
+
+  droneportWindow.on('close', () => {
+    trafficStore.selectedDroneport = null
+  })
+
+  const row = (label: string, value: string | number) =>
+    `<div class="dw-row"><span>${label}</span><b>${value}</b></div>`
+
+  watch(
+    () => [trafficStore.selectedDroneport, trafficStore.run.droneports] as const,
+    ([selected, counts]) => {
+      if (!selected) {
+        if (droneportWindow.isOpen()) {
+          droneportWindow.remove()
+        }
+        return
+      }
+      const count = counts?.[selected.name]
+      const body = count
+        ? row('Aircraft ready', `${count.ready} of ${count.fleet}`) +
+          row('Away or assigned', count.fleet - count.ready) +
+          row('Packages waiting', count.waiting)
+        : '<p class="dw-note">Not in the network of the run: no corridor reaches it.</p>'
+      droneportWindow
+        .setLngLat([selected.lon, selected.lat])
+        .setHTML(
+          `<div class="dw-kicker">Droneport</div>` +
+            `<div class="dw-title">${selected.name}</div>` +
+            body +
+            `<div class="dw-position">${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}</div>`,
+        )
+      if (!droneportWindow.isOpen()) {
+        droneportWindow.addTo(map)
+      }
+    },
+    { deep: true },
+  )
+
   map.on('click', async (event) => {
 
     if (operationalStore.activeTool === 'droneport') {
 
       const response = await fetch(
-        `${import.meta.env.VITE_API_BASE_URL}/intent/add-vertiport`,
+        `${API_BASE}/intent/add-vertiport`,
         {
           method: 'POST',
 
@@ -728,5 +1016,70 @@ onMounted(() => {
 
 :deep(.skyweaver-layer-hidden) {
   opacity: 0.35;
+}
+
+:deep(.droneport-window .maplibregl-popup-content) {
+  min-width: 210px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-strong);
+  backdrop-filter: var(--blur-panel);
+  box-shadow: var(--shadow-panel);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+:deep(.droneport-window .maplibregl-popup-tip) {
+  border-top-color: var(--bg-strong);
+  border-bottom-color: var(--bg-strong);
+}
+
+:deep(.droneport-window .maplibregl-popup-close-button) {
+  right: 6px;
+  top: 4px;
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+
+:deep(.droneport-window .dw-kicker) {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+}
+
+:deep(.droneport-window .dw-title) {
+  margin: 2px 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+:deep(.droneport-window .dw-row) {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border-soft);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+:deep(.droneport-window .dw-row b) {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.droneport-window .dw-note) {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+:deep(.droneport-window .dw-position) {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 </style>

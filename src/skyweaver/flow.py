@@ -1,6 +1,6 @@
 """SkyWeaver's computation as a Reed flow.
 
-Thirteen functions, each producing one value type (see `skyweaver.model`).
+Sixteen functions, each producing one value type (see `skyweaver.model`).
 Reed runs a function when its inputs change and commits what it returns; the
 scene the frontend draws is the last value of the chain.
 
@@ -14,16 +14,26 @@ scene the frontend draws is the last value of the chain.
     HeliportCells + RestrictionToggles (fed) ─▶ RestrictedCells
     HexGrid + RestrictedCells ─▶ AirspaceGraphPack
     AirspaceGraphPack + Vertiports + HexGrid + Configuration ─▶ Routes
-    Domain + Heliports + Vertiports + Routes + HexGrid ─▶ SceneSnapshot
+    Routes + Vertiports + HexGrid + RestrictedCells ─▶ StraightCorridors
+    Domain + Heliports + Vertiports + Routes + HexGrid + StraightCorridors
+                                                        ─▶ SceneSnapshot
+    StraightCorridors + Configuration (+ LoomSession, sampled) ─▶ LoomSession
+    RunCommand (fed) (+ LoomSession, sampled) ─▶ RunState
+
+The last two are the remote control of the service of Loom
+(`skyweaver.units.loom.nodes`): `async def` nodes, run by Reed as tasks. With
+no address of the service configured they answer at once that Loom is off.
 
 Trigger policies. Reed's default, `ALL_INPUTS_CHANGED`, fires a node again
 only when every input changed since its last firing. The nodes that must
 react to a single changed input (an edit, a toggle, or what follows from
 them) declare `ANY_INPUT_CHANGED`.
 
-Startup feeds `ConfigPath`, an empty `VertiportEdits` and an empty
-`RestrictionToggles`; afterwards the intent handlers feed new
-`VertiportEdits` and `RestrictionToggles` values.
+Startup feeds `ConfigPath`, an empty `VertiportEdits`, an empty
+`RestrictionToggles`, and the first `LoomSession` (off) and `RunState` (none),
+which the remote control reads before it has produced any; afterwards the
+intent handlers feed new `VertiportEdits` and `RestrictionToggles` values and
+the endpoints of a run feed `RunCommand` values.
 
 Waiting for Reed. In Reed 3, `push()` only hands the submission to the
 session's own thread and returns; the propagation runs there. SkyWeaver
@@ -43,13 +53,21 @@ from reed import Flow, Session, TriggerPolicy
 from skyweaver.application.runtime.materialization.scene_materializer import (
     materialize_scene,
 )
-from skyweaver.model import ConfigPath, RestrictionToggles, VertiportEdits
+from skyweaver.model import (
+    ConfigPath,
+    LoomSession,
+    RestrictionToggles,
+    RunState,
+    VertiportEdits,
+)
 from skyweaver.units.domain.domain_construction import build_domain
 from skyweaver.units.geodata_domain_alignment.alignment import (
     align_heliports,
     align_vertiports,
 )
 from skyweaver.units.hexgrid.grid_construction import build_grid
+from skyweaver.units.loom.corridors import straighten_corridors
+from skyweaver.units.loom.nodes import command_loom_run, open_loom_session
 from skyweaver.units.restriction.restrictions import (
     locate_heliport_cells,
     restrict_cells,
@@ -81,19 +99,29 @@ NODES = (
     (restrict_cells, ANY),
     (build_airspace_graph, ANY),
     (compute_routes, ANY),
+    (straighten_corridors, ANY),
     (materialize_scene, ANY),
+    (open_loom_session, ANY),
+    (command_loom_run, ANY),
 )
+
+# The time one call to the service of Loom may take.
+LOOM_TIMEOUT = 20.0
+NODE_OPTIONS = {
+    open_loom_session: {"timeout": LOOM_TIMEOUT},
+    command_loom_run: {"timeout": LOOM_TIMEOUT},
+}
 
 
 def build_flow() -> Flow:
-    """The flow of the thirteen functions with their trigger policies."""
+    """The flow of the sixteen functions with their trigger policies."""
 
     flow = Flow()
     for function, policy in NODES:
-        if policy is None:
-            flow.add(function)
-        else:
-            flow.add(function, trigger_policy=policy)
+        options = dict(NODE_OPTIONS.get(function, {}))
+        if policy is not None:
+            options["trigger_policy"] = policy
+        flow.add(function, **options)
     return flow
 
 
@@ -194,6 +222,8 @@ def start_session(config_path: str | Path, flow: Flow | None = None) -> Session:
         session.feed(ConfigPath(Path(config_path)))
         session.feed(VertiportEdits())
         session.feed(RestrictionToggles())
+        session.feed(LoomSession())
+        session.feed(RunState())
         push_and_wait(session)
     except BaseException:
         if hasattr(session, "close"):
